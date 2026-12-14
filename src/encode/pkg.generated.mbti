@@ -1,0 +1,68 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbitstack/moonft/encode"
+
+import {
+  "moonbitstack/moondata/col",
+  "moonbitstack/moonvec",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct CatBoostEncoder {
+  prior_weight : Double
+}
+pub fn CatBoostEncoder::fit_transform_ordered(Self, Array[String], Array[Double]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
+pub fn CatBoostEncoder::new(prior_weight? : Double) -> Self
+
+pub struct HashingEncoder {
+  n_components : Int32
+}
+pub fn HashingEncoder::new(n_components? : Int32) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn HashingEncoder::transform_strings(Self, Array[String]) -> Array[Array[Double]]
+pub impl @moonbitstack/moonml/spec.Transformer for HashingEncoder
+
+pub struct OneHotEncoder {
+  drop_first : Bool
+  handle_unknown_ignore : Bool
+  categories : Array[Array[Double]]
+  df_categories : Map[String, Array[String]]
+  df_cols : Array[String]
+  fitted : Bool
+}
+pub fn OneHotEncoder::categories(Self) -> Array[Array[Double]]
+pub fn OneHotEncoder::new(drop_first? : Bool, handle_unknown_ignore? : Bool) -> Self
+pub impl @moonbitstack/moonft/spec.FrameTransformer for OneHotEncoder
+pub impl @moonbitstack/moonml/spec.Transformer for OneHotEncoder
+
+pub struct OrdinalEncoder {
+  categories : Array[Array[Double]]
+  fitted : Bool
+}
+pub fn OrdinalEncoder::new() -> Self
+pub impl @moonbitstack/moonml/spec.Transformer for OrdinalEncoder
+
+pub struct TargetEncoder {
+  smoothing : Double
+  global_mean : Double
+  mapping : Map[String, Double]
+}
+pub fn TargetEncoder::fit(Self, Array[String], Array[Double]) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn TargetEncoder::new(smoothing? : Double) -> Self
+pub fn TargetEncoder::transform(Self, Array[String]) -> Array[Double]
+
+pub struct WoeEncoder {
+  reg : Double
+  woe : Map[String, Double]
+  iv : Double
+}
+pub fn WoeEncoder::fit(Self, Array[String], Array[Int32]) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn WoeEncoder::information_value(Self) -> Double
+pub fn WoeEncoder::new(reg? : Double) -> Self
+pub fn WoeEncoder::transform(Self, Array[String]) -> Array[Double]
+
+// Type aliases
+
+// Traits

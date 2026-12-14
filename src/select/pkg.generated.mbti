@@ -1,0 +1,65 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbitstack/moonft/select"
+
+import {
+  "moonbitstack/moonml/spec",
+  "moonbitstack/moonvec",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct CorrelationFilter {
+  threshold : Double
+  keep : Array[Int32]
+  fitted : Bool
+}
+pub fn CorrelationFilter::new(threshold? : Double) -> Self
+pub impl @spec.Transformer for CorrelationFilter
+
+pub struct L1Selector {
+  alpha : Double
+  max_iter : Int32
+  keep : Array[Int32]
+}
+pub fn L1Selector::fit(Self, @moonvec.NDArray, Array[Double]) -> Self raise @spec.Refused
+pub fn L1Selector::new(alpha? : Double, max_iter? : Int32) -> Self
+pub fn L1Selector::selected(Self) -> Array[Int32]
+pub fn L1Selector::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+
+pub struct MutualInfoSelector {
+  k : Int32
+  bins : Int32
+  scores : Array[Double]
+  keep : Array[Int32]
+}
+pub fn MutualInfoSelector::fit(Self, @moonvec.NDArray, Array[Double]) -> Self raise @spec.Refused
+pub fn MutualInfoSelector::new(k? : Int32, bins? : Int32) -> Self
+pub fn MutualInfoSelector::scores(Self) -> Array[Double]
+pub fn MutualInfoSelector::selected(Self) -> Array[Int32]
+pub fn MutualInfoSelector::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+
+pub struct RfeSelector {
+  n_features_to_select : Int32
+  keep : Array[Int32]
+}
+pub fn RfeSelector::fit(Self, @moonvec.NDArray, Array[Double]) -> Self raise @spec.Refused
+pub fn RfeSelector::new(n_features_to_select? : Int32) -> Self
+pub fn RfeSelector::selected(Self) -> Array[Int32]
+pub fn RfeSelector::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+
+pub struct VarianceThreshold {
+  threshold : Double
+  keep : Array[Int32]
+  variances : Array[Double]
+  fitted : Bool
+}
+pub fn VarianceThreshold::new(threshold? : Double) -> Self
+pub fn VarianceThreshold::variances(Self) -> Array[Double]
+pub impl @spec.Transformer for VarianceThreshold
+
+// Type aliases
+
+// Traits

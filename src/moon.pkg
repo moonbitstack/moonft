@@ -1,0 +1,13 @@
+import {
+  "moonbitstack/moonft/encode",
+  "moonbitstack/moonft/impute",
+  "moonbitstack/moonft/scale",
+  "moonbitstack/moonft/select",
+  "moonbitstack/moonft/spec",
+  "moonbitstack/moonft/synth",
+}
+
+import {
+  "moonbitstack/moondata/col",
+  "moonbitstack/moonml/spec" @ml_spec,
+} for "test"

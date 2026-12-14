@@ -1,0 +1,8 @@
+pkgtype(kind: "executable")
+
+import {
+  "moonbitstack/moondata/col",
+  "moonbitstack/moonft",
+  "moonbitstack/moonml/linear",
+  "moonbitstack/moonml/spec" @ml_spec,
+}

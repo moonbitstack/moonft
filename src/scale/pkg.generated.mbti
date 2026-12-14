@@ -1,0 +1,92 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbitstack/moonft/scale"
+
+import {
+  "moonbitstack/moonml/spec",
+  "moonbitstack/moonvec",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) enum BinStrategy {
+  Uniform
+  Quantile
+  KMeans
+}
+
+pub struct KBinsDiscretizer {
+  n_bins : Int32
+  strategy : BinStrategy
+  edges : Array[Array[Double]]
+  fitted : Bool
+}
+pub fn KBinsDiscretizer::bin_edges(Self) -> Array[Array[Double]]
+pub fn KBinsDiscretizer::new(n_bins? : Int32, strategy? : BinStrategy) -> Self raise @spec.Refused
+pub impl @spec.Transformer for KBinsDiscretizer
+
+pub struct MinMaxScaler {
+  feature_min : Double
+  feature_max : Double
+  data_min : Array[Double]
+  data_range : Array[Double]
+  fitted : Bool
+}
+pub fn MinMaxScaler::new(feature_min? : Double, feature_max? : Double) -> Self
+pub impl @spec.Transformer for MinMaxScaler
+
+pub(all) enum PowerMethod {
+  YeoJohnson
+  BoxCox
+}
+
+pub struct PowerTransformer {
+  method_ : PowerMethod
+  standardize : Bool
+  lambdas : Array[Double]
+  means : Array[Double]
+  scales : Array[Double]
+  fitted : Bool
+}
+pub fn PowerTransformer::lambdas(Self) -> Array[Double]
+pub fn PowerTransformer::new(method_? : PowerMethod, standardize? : Bool) -> Self
+pub impl @spec.Transformer for PowerTransformer
+
+pub(all) enum QuantileOutput {
+  Uniform
+  Normal
+}
+
+pub struct QuantileTransformer {
+  n_quantiles : Int32
+  output_distribution : QuantileOutput
+  quantiles : Array[Array[Double]]
+  refs : Array[Double]
+  fitted : Bool
+}
+pub fn QuantileTransformer::new(n_quantiles? : Int32, output_distribution? : QuantileOutput) -> Self
+pub impl @spec.Transformer for QuantileTransformer
+
+pub struct RobustScaler {
+  medians : Array[Double]
+  iqrs : Array[Double]
+  fitted : Bool
+}
+pub fn RobustScaler::new() -> Self
+pub impl @spec.Transformer for RobustScaler
+
+pub struct StandardScaler {
+  with_mean : Bool
+  with_std : Bool
+  means : Array[Double]
+  scales : Array[Double]
+  fitted : Bool
+}
+pub fn StandardScaler::new(with_mean? : Bool, with_std? : Bool) -> Self
+pub impl @spec.Transformer for StandardScaler
+
+// Type aliases
+
+// Traits

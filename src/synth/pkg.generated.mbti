@@ -1,0 +1,60 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbitstack/moonft/synth"
+
+import {
+  "moonbitstack/moondata/col",
+  "moonbitstack/moongraph",
+  "moonbitstack/moonml/spec",
+  "moonbitstack/moonvec",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) enum AggKind {
+  Sum
+  Mean
+  Max
+  Min
+  Count
+  Std
+}
+
+pub struct EntitySet {
+  graph : @moongraph.Graph[String, (String, String)]
+  ids : Map[String, Int32]
+  frames : Map[String, @col.DataFrame]
+  index_cols : Map[String, String]
+}
+pub fn EntitySet::add_entity(Self, name~ : String, index_col~ : String, df~ : @col.DataFrame) -> Unit raise @spec.Refused
+pub fn EntitySet::add_relationship(Self, parent~ : String, parent_col~ : String, child~ : String, child_col~ : String) -> Unit raise @spec.Refused
+pub fn EntitySet::dfs(Self, target_entity~ : String, agg_primitives? : Array[AggKind], trans_primitives? : Array[TransKind], max_depth? : Int32) -> @col.DataFrame raise @spec.Refused
+pub fn EntitySet::new() -> Self
+
+pub struct PolynomialFeatures {
+  degree : Int32
+  interaction_only : Bool
+  include_bias : Bool
+  n_input_features : Int32
+  fitted : Bool
+}
+pub fn PolynomialFeatures::new(degree? : Int32, interaction_only? : Bool, include_bias? : Bool) -> Self raise @spec.Refused
+pub impl @spec.Transformer for PolynomialFeatures
+
+pub(all) enum TransKind {
+  Add
+  Multiply
+  Ratio
+  Diff
+  Log1p
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait SynthPrimitive {
+  fn name(Self) -> String
+  fn apply(Self, @col.DataFrame) -> @col.Series raise @spec.Refused
+}
