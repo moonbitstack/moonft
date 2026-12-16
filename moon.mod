@@ -1,6 +1,6 @@
 name = "moonbitstack/moonft"
 
-version = "0.1.0"
+version = "0.1.1"
 
 readme = "README.md"
 
@@ -23,11 +23,11 @@ keywords = [
 description = "Tabular feature engineering for MoonBit: imputation, categorical encoding, scaling/discretisation, Deep Feature Synthesis and feature selection."
 
 import {
-  "moonbitstack/moondata@0.2.0",
-  "moonbitstack/moongraph@0.3.2",
-  "moonbitstack/moonml@0.1.1",
-  "moonbitstack/moonstat@0.1.0",
-  "moonbitstack/moonvec@0.2.1",
+  "moonbitstack/moondata@0.2.1",
+  "moonbitstack/moongraph@0.3.3",
+  "moonbitstack/moonml@0.1.2",
+  "moonbitstack/moonstat@0.1.1",
+  "moonbitstack/moonvec@0.2.2",
 }
 
 source = "src"
