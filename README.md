@@ -38,6 +38,10 @@ test "readme quick start" {
 | `PowerTransformer` (Yeo-Johnson) | `scikit-learn 1.8.0` | `< 1e-5` |
 | `OneHotEncoder`, `PolynomialFeatures`, `VarianceThreshold` | `scikit-learn 1.8.0` | `< 1e-9` |
 
+## Conformance
+
+- Feature transform, imputation, scaling, and pipeline fit/transform invariants proved in `src/laws` (`moon prove src/laws`) and cross-checked against `scikit-learn` (`scripts/verify_ft_ref.py`).
+
 ## Licence
 
 Apache-2.0. See [LICENSE](LICENSE).
