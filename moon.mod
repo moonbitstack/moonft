@@ -1,6 +1,6 @@
 name = "moonbitstack/moonft"
 
-version = "0.2.0"
+version = "0.2.1"
 
 readme = "README.md"
 
@@ -25,7 +25,7 @@ description = "Tabular feature engineering for MoonBit: imputation, categorical 
 import {
   "moonbitstack/moondata@0.3.0",
   "moonbitstack/moongraph@0.3.4",
-  "moonbitstack/moonml@0.2.0",
+  "moonbitstack/moonml@0.2.2",
   "moonbitstack/moonrand@0.2.3",
   "moonbitstack/moonstat@0.2.0",
   "moonbitstack/moonvec@0.2.3",
