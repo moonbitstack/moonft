@@ -2,7 +2,9 @@
 package "moonbitstack/moonft/synth"
 
 import {
+  "moonbitlang/core/debug",
   "moonbitstack/moondata/col",
+  "moonbitstack/moondata/dataset",
   "moonbitstack/moongraph",
   "moonbitstack/moonml/spec",
   "moonbitstack/moonvec",
@@ -22,6 +24,38 @@ pub(all) enum AggKind {
   Std
 }
 
+pub struct DeepFeatureSynthesis {
+  agg_primitives : Array[DfsAgg]
+  trans_primitives : Array[TransKind]
+  max_depth : Int32
+  custom_primitives : Array[&SynthPrimitive]
+}
+pub fn DeepFeatureSynthesis::new(agg_primitives? : Array[DfsAgg], trans_primitives? : Array[TransKind], max_depth? : Int32, custom_primitives? : Array[&SynthPrimitive]) -> Self raise @spec.Refused
+pub fn DeepFeatureSynthesis::run(Self, @dataset.RelationalDataset, target_table~ : String, cutoff_time? : Int64) -> DfsResult raise @spec.Refused
+
+pub(all) enum DfsAgg {
+  Sum
+  Mean
+  Std
+  Skew
+  Max
+  Min
+  Count
+  NUnique
+  TimeSinceLast
+  Trend
+}
+
+pub struct DfsResult {
+  frame : @col.DataFrame
+  feature_names : Array[String]
+  lineages : Array[FeatureLineage]
+}
+pub fn DfsResult::feature_names(Self) -> Array[String]
+pub fn DfsResult::frame(Self) -> @col.DataFrame
+pub fn DfsResult::lineages(Self) -> Array[FeatureLineage]
+pub impl @spec.AotCompilable for DfsResult
+
 pub struct EntitySet {
   graph : @moongraph.Graph[String, (String, String)]
   ids : Map[String, Int32]
@@ -33,6 +67,17 @@ pub fn EntitySet::add_relationship(Self, parent~ : String, parent_col~ : String,
 pub fn EntitySet::dfs(Self, target_entity~ : String, agg_primitives? : Array[AggKind], trans_primitives? : Array[TransKind], max_depth? : Int32) -> @col.DataFrame raise @spec.Refused
 pub fn EntitySet::new() -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) struct FeatureLineage {
+  name : String
+  depth : Int32
+  source_table : String
+  source_col : String
+  op : String
+  parents : Array[String]
+}
+pub fn FeatureLineage::new(String, Int32, String, String, String, parents? : Array[String]) -> Self
+
 pub struct PolynomialFeatures {
   degree : Int32
   interaction_only : Bool
@@ -42,6 +87,25 @@ pub struct PolynomialFeatures {
 }
 pub fn PolynomialFeatures::new(degree? : Int32, interaction_only? : Bool, include_bias? : Bool) -> Self raise @spec.Refused
 pub impl @spec.Transformer for PolynomialFeatures
+
+pub struct SymbolicFeatureBuilder {
+  ops : Array[SymbolicOp]
+  n_input : Int32
+  fitted : Bool
+}
+pub fn SymbolicFeatureBuilder::feature_names_out(Self, Array[String]) -> Array[String]
+pub fn SymbolicFeatureBuilder::new(ops? : Array[SymbolicOp]) -> Self
+pub impl @spec.AotCompilable for SymbolicFeatureBuilder
+pub impl @spec.Transformer for SymbolicFeatureBuilder
+
+pub(all) enum SymbolicOp {
+  Ratio
+  Product
+  Diff
+  Log1p
+  Square
+  SqrtAbs
+}
 
 pub(all) enum TransKind {
   Add

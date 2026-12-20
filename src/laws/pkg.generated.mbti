@@ -2,6 +2,12 @@
 package "moonbitstack/moonft/laws"
 
 // Values
+pub fn boruta_hit_bound(Int32, Int32) -> Bool
+
+pub fn cutoff_time_no_leak(Int64, Int64) -> Bool
+
+pub fn cyclical_output_width(Int32) -> Int32
+
 pub fn dfs_depth_bound(Int32, Int32) -> Bool
 
 pub fn discretizer_bin_clamp(Int32, Int32) -> Int32
@@ -9,6 +15,8 @@ pub fn discretizer_bin_clamp(Int32, Int32) -> Int32
 pub fn onehot_output_width(Int32, Bool) -> Int32
 
 pub fn poly2_feature_count(Int32) -> Int32
+
+pub fn winsorize_bounds_preserved(Int32, Int32, Int32) -> Int32
 
 // Errors
 

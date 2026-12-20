@@ -1,17 +1,19 @@
 # moonft
 
-Tabular feature engineering for MoonBit: univariate, KNN and iterative MICE imputation; categorical, target, WOE, ordered CatBoost and hashing encoders; standard, min-max, robust, quantile, Box-Cox/Yeo-Johnson power and k-bins transformers; Deep Feature Synthesis over entity graphs (`moongraph` + `moondata`); and variance, correlation, mutual-information, L1 and RFE feature selectors. All matrix stages implement `moonml/spec.Transformer`.
+Tabular feature engineering for MoonBit: univariate, KNN, group, time-series and pluggable chained-equations (`MiceImputer`) imputation; tail outlier cappers (`Winsorizer`, `ArbitraryOutlierCapper`); one-hot, ordinal, target, cross-fold out-of-fold target, ordered (`@moonml/preprocess.OrderedTargetStats`), leave-one-out, James-Stein, m-estimate, Helmert, WOE, hashing and rare-label encoders; scaling, power, supervised monotone decision-tree and cyclical transformers; Deep Feature Synthesis over `@moondata/dataset.RelationalDataset` with `cutoff_time` temporal guards and provenance lineage; symbolic feature builders; and variance, smart-correlated, ANOVA-F, chi-square, PSI-drift, mutual-information, L1, RFE and Boruta shadow feature selectors.
+
+Matrix stages implement `@moonml/spec.Transformer`, dataframe stages implement `@moondata/pipe.FrameTransform`, and deployable transforms implement `@moonml/spec.AotCompilable`.
 
 ## Architecture
 
 | Package | Responsibility |
 | :---: | :---: |
-| `spec` | `FrameTransformer`, `FeaturePipeline` (`impl moonml/spec.Transformer`) and matrix helpers |
-| `impute` | `SimpleImputer`, `KnnImputer`, `IterativeImputer`, `MissingIndicator` |
-| `encode` | `OneHotEncoder`, `OrdinalEncoder`, `TargetEncoder`, `WoeEncoder`, `CatBoostEncoder`, `HashingEncoder` |
-| `scale` | `StandardScaler`, `MinMaxScaler`, `RobustScaler`, `QuantileTransformer`, `PowerTransformer`, `KBinsDiscretizer` |
-| `synth` | `PolynomialFeatures`, `EntitySet` and `DeepFeatureSynthesis` (`dfs`) |
-| `select` | `VarianceThreshold`, `CorrelationFilter`, `MutualInfoSelector`, `L1Selector`, `RfeSelector` |
+| `spec` | `FrameTransformer`, `FramePipeline` (`@moondata/pipe.FrameTransform`), `FeaturePipeline`, `fit_tabular`, `AotCompilable` re-export |
+| `impute` | `SimpleImputer`, `KnnImputer`, `IterativeImputer`, `MiceImputer`, `GroupImputer`, `TimeSeriesImputer`, `Winsorizer`, `ArbitraryOutlierCapper`, `MissingIndicator` |
+| `encode` | `OneHotEncoder`, `OrdinalEncoder`, `TargetEncoder`, `CrossFoldTargetEncoder`, `OrderedTargetEncoder`, `LeaveOneOutEncoder`, `JamesSteinEncoder`, `MEstimateEncoder`, `HelmertEncoder`, `WoeEncoder`, `CatBoostEncoder`, `HashingEncoder`, `RareLabelEncoder` |
+| `scale` | `StandardScaler`, `MinMaxScaler`, `RobustScaler`, `QuantileTransformer`, `PowerTransformer`, `KBinsDiscretizer`, `DecisionTreeDiscretizer`, `ArbitraryDiscretizer`, `CyclicalFeatures` |
+| `synth` | `PolynomialFeatures`, `EntitySet`, `DeepFeatureSynthesis` (`DfsAgg`, `FeatureLineage`, `DfsResult`, `cutoff_time`), `SymbolicFeatureBuilder` |
+| `select` | `VarianceThreshold`, `CorrelationFilter`, `SmartCorrelatedSelection`, `AnovaFSelector`, `Chi2Selector`, `DropHighPsiFeatures`, `MutualInfoSelector`, `L1Selector`, `RfeSelector`, `BorutaSelector` |
 | `laws` | Formally proved invariants checked with `moon prove` |
 
 ## Quick Start
@@ -37,10 +39,12 @@ test "readme quick start" {
 | `MinMaxScaler`, `RobustScaler`, `KBinsDiscretizer` | `scikit-learn 1.8.0` | `< 1e-9` |
 | `PowerTransformer` (Yeo-Johnson) | `scikit-learn 1.8.0` | `< 1e-5` |
 | `OneHotEncoder`, `PolynomialFeatures`, `VarianceThreshold` | `scikit-learn 1.8.0` | `< 1e-9` |
+| `OrderedTargetEncoder` | `moonml/preprocess.OrderedTargetStats` | `< 1e-12` |
+| `DropHighPsiFeatures` | `moonstat/hyp.psi` | `< 1e-12` |
 
 ## Conformance
 
-- Feature transform, imputation, scaling, and pipeline fit/transform invariants proved in `src/laws` (`moon prove src/laws`) and cross-checked against `scikit-learn` (`scripts/verify_ft_ref.py`).
+- Feature transform, imputation, scaling, winsorization, cyclical width, temporal `cutoff_time`, and Boruta hit-bound invariants proved in `src/laws` (`moon prove src/laws`) and cross-checked against `scikit-learn` (`scripts/verify_ft_ref.py`).
 
 ## Licence
 

@@ -1,5 +1,6 @@
 import {
   "moonbitstack/moondata/col",
+  "moonbitstack/moondata/pipe",
   "moonbitstack/moonft/spec",
   "moonbitstack/moonml/spec" @ml_spec,
 }

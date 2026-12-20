@@ -3,7 +3,7 @@ package "moonbitstack/moonft/impute"
 
 import {
   "moonbitstack/moondata/col",
-  "moonbitstack/moonml/spec",
+  "moonbitstack/moondata/pipe",
   "moonbitstack/moonvec",
 }
 
@@ -12,6 +12,41 @@ import {
 // Errors
 
 // Types and methods
+pub struct ArbitraryOutlierCapper {
+  lower : Array[Double]
+  upper : Array[Double]
+  cols : Array[String]
+}
+pub fn ArbitraryOutlierCapper::new(Array[Double], Array[Double], cols? : Array[String]) -> Self raise @moonbitstack/moonml/spec.Refused
+pub impl @pipe.FrameTransform for ArbitraryOutlierCapper
+pub impl @moonbitstack/moonft/spec.FrameTransformer for ArbitraryOutlierCapper
+pub impl @moonbitstack/moonml/spec.AotCompilable for ArbitraryOutlierCapper
+pub impl @moonbitstack/moonml/spec.Transformer for ArbitraryOutlierCapper
+
+pub(all) enum CapMethod {
+  Iqr
+  Gaussian
+  Quantile
+}
+
+pub(all) enum CapTail {
+  Left
+  Right
+  Both
+}
+
+pub struct GroupImputer {
+  group_col : String
+  strategy : ImputeStrategy
+  target_cols : Array[String]
+  group_stats : Map[String, Map[String, Double]]
+  global_stats : Map[String, Double]
+  fitted : Bool
+}
+pub fn GroupImputer::new(group_col~ : String, strategy? : ImputeStrategy) -> Self
+pub impl @pipe.FrameTransform for GroupImputer
+pub impl @moonbitstack/moonft/spec.FrameTransformer for GroupImputer
+
 pub(all) enum ImputeStrategy {
   Mean
   Median
@@ -27,7 +62,7 @@ pub struct IterativeImputer {
   fitted : Bool
 }
 pub fn IterativeImputer::new(max_iter? : Int32, alpha? : Double) -> Self
-pub impl @spec.Transformer for IterativeImputer
+pub impl @moonbitstack/moonml/spec.Transformer for IterativeImputer
 
 pub struct KnnImputer {
   n_neighbors : Int32
@@ -35,29 +70,72 @@ pub struct KnnImputer {
   train_rows : Array[Array[Double]]
   fitted : Bool
 }
-pub fn KnnImputer::new(n_neighbors? : Int32, weights? : KnnWeights) -> Self raise @spec.Refused
-pub impl @spec.Transformer for KnnImputer
+pub fn KnnImputer::new(n_neighbors? : Int32, weights? : KnnWeights) -> Self raise @moonbitstack/moonml/spec.Refused
+pub impl @moonbitstack/moonml/spec.Transformer for KnnImputer
 
 pub(all) enum KnnWeights {
   Uniform
   Distance
 }
 
+pub struct MiceImputer[R] {
+  max_iter : Int32
+  tol : Double
+  make_reg : () -> R
+  means : Array[Double]
+  fitted_regs : Array[(Int32, R)]
+  fitted : Bool
+}
+pub fn[R] MiceImputer::new(() -> R, max_iter? : Int32, tol? : Double) -> Self[R] raise @moonbitstack/moonml/spec.Refused
+pub impl[R : @moonbitstack/moonml/spec.Regressor] @moonbitstack/moonml/spec.Transformer for MiceImputer[R]
+
 pub struct MissingIndicator {
   _unit : Unit
 }
 pub fn MissingIndicator::new() -> Self
-pub impl @spec.Transformer for MissingIndicator
+pub impl @moonbitstack/moonml/spec.Transformer for MissingIndicator
 
 pub struct SimpleImputer {
   strategy : ImputeStrategy
   statistics : Array[Double]
   fitted : Bool
 }
-pub fn SimpleImputer::fill_df(Self, @col.DataFrame, Array[String]) -> @col.DataFrame raise @spec.Refused
+pub fn SimpleImputer::fill_df(Self, @col.DataFrame, Array[String]) -> @col.DataFrame raise @moonbitstack/moonml/spec.Refused
 pub fn SimpleImputer::new(strategy? : ImputeStrategy) -> Self
 pub fn SimpleImputer::statistics(Self) -> Array[Double]
-pub impl @spec.Transformer for SimpleImputer
+pub impl @moonbitstack/moonml/spec.Transformer for SimpleImputer
+
+pub(all) enum TimeSeriesFillMode {
+  ForwardFill
+  BackwardFill
+  LinearInterp
+}
+
+pub struct TimeSeriesImputer {
+  mode : TimeSeriesFillMode
+  cols : Array[String]
+}
+pub fn TimeSeriesImputer::new(mode? : TimeSeriesFillMode, cols? : Array[String]) -> Self
+pub impl @pipe.FrameTransform for TimeSeriesImputer
+pub impl @moonbitstack/moonml/spec.Transformer for TimeSeriesImputer
+
+pub struct Winsorizer {
+  capping_method : CapMethod
+  tail : CapTail
+  fold : Double
+  lower : Array[Double]
+  upper : Array[Double]
+  df_cols : Array[String]
+  fitted : Bool
+}
+pub fn Winsorizer::feature_names_out(Self, Array[String]) -> Array[String]
+pub fn Winsorizer::lower_caps(Self) -> Array[Double]
+pub fn Winsorizer::new(capping_method? : CapMethod, tail? : CapTail, fold? : Double) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn Winsorizer::upper_caps(Self) -> Array[Double]
+pub impl @pipe.FrameTransform for Winsorizer
+pub impl @moonbitstack/moonft/spec.FrameTransformer for Winsorizer
+pub impl @moonbitstack/moonml/spec.AotCompilable for Winsorizer
+pub impl @moonbitstack/moonml/spec.Transformer for Winsorizer
 
 // Type aliases
 

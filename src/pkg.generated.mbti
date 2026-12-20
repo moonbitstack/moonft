@@ -2,6 +2,8 @@
 package "moonbitstack/moonft"
 
 import {
+  "moonbitstack/moondata/dataset",
+  "moonbitstack/moondata/pipe",
   "moonbitstack/moonft/encode",
   "moonbitstack/moonft/impute",
   "moonbitstack/moonft/scale",
@@ -11,6 +13,12 @@ import {
 }
 
 // Values
+pub fn emit_aot_fn(String, String) -> String
+
+pub fn[T : @moonbitstack/moonml/spec.Transformer] fit_tabular(T, @dataset.TabularDataset) -> T raise @moonbitstack/moonml/spec.Refused
+
+pub fn[T : @pipe.FrameTransform] frame_stage(T) -> @moonbitstack/moonft/spec.FrameStage
+
 pub fn from_rows(Array[Array[Double]]) -> @moonvec.NDArray raise @moonbitstack/moonml/spec.Refused
 
 pub fn[T : @moonbitstack/moonml/spec.Transformer] stage(T) -> @moonbitstack/moonft/spec.Stage
@@ -24,21 +32,63 @@ pub fn to_rows(@moonvec.NDArray) -> (Int32, Int32, Array[Array[Double]]) raise @
 // Type aliases
 pub using @synth {type AggKind}
 
+pub using @select {type AnovaFSelector}
+
+pub using @scale {type ArbitraryDiscretizer}
+
+pub using @impute {type ArbitraryOutlierCapper}
+
 pub using @scale {type BinStrategy}
+
+pub using @select {type BorutaSelector}
+
+pub using @select {type BorutaStatus}
+
+pub using @impute {type CapMethod}
+
+pub using @impute {type CapTail}
 
 pub using @encode {type CatBoostEncoder}
 
+pub using @select {type Chi2Selector}
+
 pub using @select {type CorrelationFilter}
+
+pub using @encode {type CrossFoldTargetEncoder}
+
+pub using @scale {type CyclicalFeatures}
+
+pub using @scale {type DecisionTreeDiscretizer}
+
+pub using @synth {type DeepFeatureSynthesis}
+
+pub using @synth {type DfsAgg}
+
+pub using @synth {type DfsResult}
+
+pub using @select {type DropHighPsiFeatures}
 
 pub using @synth {type EntitySet}
 
+pub using @synth {type FeatureLineage}
+
 pub using @moonbitstack/moonft/spec {type FeaturePipeline}
 
+pub using @moonbitstack/moonft/spec {type FramePipeline}
+
+pub using @moonbitstack/moonft/spec {type FrameStage}
+
+pub using @impute {type GroupImputer}
+
 pub using @encode {type HashingEncoder}
+
+pub using @encode {type HelmertEncoder}
 
 pub using @impute {type ImputeStrategy}
 
 pub using @impute {type IterativeImputer}
+
+pub using @encode {type JamesSteinEncoder}
 
 pub using @scale {type KBinsDiscretizer}
 
@@ -48,6 +98,12 @@ pub using @impute {type KnnWeights}
 
 pub using @select {type L1Selector}
 
+pub using @encode {type LeaveOneOutEncoder}
+
+pub using @encode {type MEstimateEncoder}
+
+pub using @impute {type MiceImputer}
+
 pub using @scale {type MinMaxScaler}
 
 pub using @impute {type MissingIndicator}
@@ -55,6 +111,8 @@ pub using @impute {type MissingIndicator}
 pub using @select {type MutualInfoSelector}
 
 pub using @encode {type OneHotEncoder}
+
+pub using @encode {type OrderedTargetEncoder}
 
 pub using @encode {type OrdinalEncoder}
 
@@ -68,6 +126,8 @@ pub using @scale {type QuantileOutput}
 
 pub using @scale {type QuantileTransformer}
 
+pub using @encode {type RareLabelEncoder}
+
 pub using @moonbitstack/moonml/spec {type Refused}
 
 pub using @select {type RfeSelector}
@@ -76,17 +136,33 @@ pub using @scale {type RobustScaler}
 
 pub using @impute {type SimpleImputer}
 
+pub using @select {type SmartCorrelatedSelection}
+
 pub using @moonbitstack/moonft/spec {type Stage}
 
 pub using @scale {type StandardScaler}
 
+pub using @synth {type SymbolicFeatureBuilder}
+
+pub using @synth {type SymbolicOp}
+
 pub using @encode {type TargetEncoder}
+
+pub using @impute {type TimeSeriesFillMode}
+
+pub using @impute {type TimeSeriesImputer}
 
 pub using @synth {type TransKind}
 
 pub using @select {type VarianceThreshold}
 
+pub using @impute {type Winsorizer}
+
 pub using @encode {type WoeEncoder}
+
+pub using @moonbitstack/moonml/spec {trait AotCompilable}
+
+pub using @pipe {trait FrameTransform}
 
 pub using @moonbitstack/moonft/spec {trait FrameTransformer}
 

@@ -2,6 +2,8 @@
 package "moonbitstack/moonft/scale"
 
 import {
+  "moonbitstack/moondata/col",
+  "moonbitstack/moondata/pipe",
   "moonbitstack/moonml/spec",
   "moonbitstack/moonvec",
 }
@@ -11,11 +13,44 @@ import {
 // Errors
 
 // Types and methods
+pub struct ArbitraryDiscretizer {
+  edges : Array[Array[Double]]
+}
+pub fn ArbitraryDiscretizer::new(Array[Array[Double]]) -> Self raise @spec.Refused
+pub impl @spec.AotCompilable for ArbitraryDiscretizer
+pub impl @spec.Transformer for ArbitraryDiscretizer
+
 pub(all) enum BinStrategy {
   Uniform
   Quantile
   KMeans
 }
+
+pub struct CyclicalFeatures {
+  periods : Array[Double]
+  cols : Array[String]
+}
+pub fn CyclicalFeatures::feature_names_out(Self, Array[String]) -> Array[String]
+pub fn CyclicalFeatures::new(Array[Double], cols? : Array[String]) -> Self raise @spec.Refused
+pub impl @pipe.FrameTransform for CyclicalFeatures
+pub impl @spec.AotCompilable for CyclicalFeatures
+pub impl @spec.Transformer for CyclicalFeatures
+
+pub struct DecisionTreeDiscretizer {
+  max_bins : Int32
+  min_samples_leaf : Int32
+  monotone : Bool
+  edges : Array[Array[Double]]
+  means : Array[Array[Double]]
+  fitted : Bool
+}
+pub fn DecisionTreeDiscretizer::bin_edges(Self) -> Array[Array[Double]]
+pub fn DecisionTreeDiscretizer::bin_means(Self) -> Array[Array[Double]]
+pub fn DecisionTreeDiscretizer::feature_names_out(Self, Array[String]) -> Array[String]
+pub fn DecisionTreeDiscretizer::fit_supervised(Self, @moonvec.NDArray, Array[Double]) -> Self raise @spec.Refused
+pub fn DecisionTreeDiscretizer::new(max_bins? : Int32, min_samples_leaf? : Int32, monotone? : Bool) -> Self raise @spec.Refused
+pub fn DecisionTreeDiscretizer::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+pub impl @spec.AotCompilable for DecisionTreeDiscretizer
 
 pub struct KBinsDiscretizer {
   n_bins : Int32

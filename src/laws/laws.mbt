@@ -54,3 +54,56 @@ pub fn dfs_depth_bound(
 } {
   depth <= max_depth
 }
+
+///|
+/// Winsorized integer-scaled value stays strictly within `[lo, hi]`.
+pub fn winsorize_bounds_preserved(
+  v : Int32,
+  lo : Int32,
+  hi : Int32,
+) -> Int32 where {
+  proof_require: lo <= hi,
+  proof_ensure: result => result >= lo && result <= hi,
+} {
+  if v < lo {
+    lo
+  } else if v > hi {
+    hi
+  } else {
+    v
+  }
+}
+
+///|
+/// Cyclical projection doubles the input column count (`sin` + `cos` per column).
+pub fn cyclical_output_width(
+  n_cols : Int32,
+) -> Int32 where {
+  proof_require: n_cols >= 1 && n_cols <= 10000,
+  proof_ensure: result => result == 2 * n_cols && result > n_cols,
+} {
+  2 * n_cols
+}
+
+///|
+/// Temporal cutoff guard accepts a row only when `event_time <= cutoff_time`.
+pub fn cutoff_time_no_leak(
+  event_time : Int64,
+  cutoff_time : Int64,
+) -> Bool where {
+  proof_ensure: result => !result || event_time <= cutoff_time,
+} {
+  event_time <= cutoff_time
+}
+
+///|
+/// Boruta hit count accumulated across `n_trials` rounds stays inside `[0, n_trials]`.
+pub fn boruta_hit_bound(
+  hits : Int32,
+  n_trials : Int32,
+) -> Bool where {
+  proof_require: n_trials >= 1 && hits >= 0 && hits <= n_trials,
+  proof_ensure: result => result,
+} {
+  hits >= 0 && hits <= n_trials
+}

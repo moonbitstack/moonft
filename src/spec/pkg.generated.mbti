@@ -3,13 +3,25 @@ package "moonbitstack/moonft/spec"
 
 import {
   "moonbitstack/moondata/col",
+  "moonbitstack/moondata/dataset",
+  "moonbitstack/moondata/pipe",
   "moonbitstack/moonvec",
 }
 
 // Values
+pub fn emit_aot_fn(String, String) -> String
+
+pub fn[T : @moonbitstack/moonml/spec.Transformer] fit_tabular(T, @dataset.TabularDataset) -> T raise @moonbitstack/moonml/spec.Refused
+
+pub fn fmt_f64_array(Array[Double]) -> String
+
+pub fn[T : @pipe.FrameTransform] frame_stage(T) -> FrameStage
+
 pub fn from_rows(Array[Array[Double]]) -> @moonvec.NDArray raise @moonbitstack/moonml/spec.Refused
 
 pub fn median_sorted(Array[Double]) -> Double
+
+pub fn seed_bytes(UInt64) -> Bytes
 
 pub fn sorted_floats(Array[Double]) -> Array[Double]
 
@@ -26,12 +38,27 @@ pub struct FeaturePipeline {
 pub fn FeaturePipeline::new(Array[Stage]) -> Self
 pub impl @moonbitstack/moonml/spec.Transformer for FeaturePipeline
 
+pub struct FramePipeline {
+  stages : Array[FrameStage]
+}
+pub fn FramePipeline::new(Array[FrameStage]) -> Self
+pub impl @pipe.FrameTransform for FramePipeline
+
+pub struct FrameStage {
+  // private fields
+}
+pub impl @pipe.FrameTransform for FrameStage
+
 pub struct Stage {
   // private fields
 }
 
 // Type aliases
 pub using @moonbitstack/moonml/spec {type Refused}
+
+pub using @moonbitstack/moonml/spec {trait AotCompilable}
+
+pub using @pipe {trait FrameTransform}
 
 pub using @moonbitstack/moonml/spec {trait Transformer}
 

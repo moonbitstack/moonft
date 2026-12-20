@@ -3,6 +3,7 @@ package "moonbitstack/moonft/encode"
 
 import {
   "moonbitstack/moondata/col",
+  "moonbitstack/moondata/pipe",
   "moonbitstack/moonvec",
 }
 
@@ -17,12 +18,67 @@ pub struct CatBoostEncoder {
 pub fn CatBoostEncoder::fit_transform_ordered(Self, Array[String], Array[Double]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
 pub fn CatBoostEncoder::new(prior_weight? : Double) -> Self
 
+pub struct CrossFoldTargetEncoder {
+  smoothing : Double
+  n_splits : Int32
+  seed : UInt64
+  global_mean : Double
+  mapping : Map[String, Double]
+  col_name : String
+  out_name : String
+  fitted : Bool
+}
+pub fn CrossFoldTargetEncoder::fit_transform_oof(Self, Array[String], Array[Double]) -> (Self, Array[Double]) raise @moonbitstack/moonml/spec.Refused
+pub fn CrossFoldTargetEncoder::new(smoothing? : Double, n_splits? : Int32, seed? : UInt64, col_name? : String, out_name? : String) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn CrossFoldTargetEncoder::transform(Self, Array[String]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
+pub impl @pipe.FrameTransform for CrossFoldTargetEncoder
+pub impl @moonbitstack/moonml/spec.AotCompilable for CrossFoldTargetEncoder
+
 pub struct HashingEncoder {
   n_components : Int32
 }
 pub fn HashingEncoder::new(n_components? : Int32) -> Self raise @moonbitstack/moonml/spec.Refused
 pub fn HashingEncoder::transform_strings(Self, Array[String]) -> Array[Array[Double]]
 pub impl @moonbitstack/moonml/spec.Transformer for HashingEncoder
+
+pub struct HelmertEncoder {
+  categories : Array[String]
+  index_map : Map[String, Int32]
+  fitted : Bool
+}
+pub fn HelmertEncoder::fit(Self, Array[String]) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn HelmertEncoder::new() -> Self
+pub fn HelmertEncoder::transform(Self, Array[String]) -> Array[Array[Double]] raise @moonbitstack/moonml/spec.Refused
+
+pub struct JamesSteinEncoder {
+  global_mean : Double
+  mapping : Map[String, Double]
+  fitted : Bool
+}
+pub fn JamesSteinEncoder::fit(Self, Array[String], Array[Double]) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn JamesSteinEncoder::new() -> Self
+pub fn JamesSteinEncoder::transform(Self, Array[String]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
+
+pub struct LeaveOneOutEncoder {
+  sigma : Double
+  seed : UInt64
+  global_mean : Double
+  mapping : Map[String, Double]
+  fitted : Bool
+}
+pub fn LeaveOneOutEncoder::fit_transform(Self, Array[String], Array[Double]) -> (Self, Array[Double]) raise @moonbitstack/moonml/spec.Refused
+pub fn LeaveOneOutEncoder::new(sigma? : Double, seed? : UInt64) -> Self
+pub fn LeaveOneOutEncoder::transform(Self, Array[String]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
+
+pub struct MEstimateEncoder {
+  m : Double
+  global_mean : Double
+  mapping : Map[String, Double]
+  fitted : Bool
+}
+pub fn MEstimateEncoder::fit(Self, Array[String], Array[Double]) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn MEstimateEncoder::new(m? : Double) -> Self
+pub fn MEstimateEncoder::transform(Self, Array[String]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
 
 pub struct OneHotEncoder {
   drop_first : Bool
@@ -34,8 +90,20 @@ pub struct OneHotEncoder {
 }
 pub fn OneHotEncoder::categories(Self) -> Array[Array[Double]]
 pub fn OneHotEncoder::new(drop_first? : Bool, handle_unknown_ignore? : Bool) -> Self
+pub impl @pipe.FrameTransform for OneHotEncoder
 pub impl @moonbitstack/moonft/spec.FrameTransformer for OneHotEncoder
 pub impl @moonbitstack/moonml/spec.Transformer for OneHotEncoder
+
+pub struct OrderedTargetEncoder {
+  smoothing : Double
+  vocab : Map[String, Int32]
+  global_mean : Double
+  mapping : Map[String, Double]
+  fitted : Bool
+}
+pub fn OrderedTargetEncoder::fit_transform_ordered(Self, Array[String], Array[Double]) -> (Self, Array[Double]) raise @moonbitstack/moonml/spec.Refused
+pub fn OrderedTargetEncoder::new(smoothing? : Double) -> Self
+pub fn OrderedTargetEncoder::transform(Self, Array[String]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
 
 pub struct OrdinalEncoder {
   categories : Array[Array[Double]]
@@ -43,6 +111,18 @@ pub struct OrdinalEncoder {
 }
 pub fn OrdinalEncoder::new() -> Self
 pub impl @moonbitstack/moonml/spec.Transformer for OrdinalEncoder
+
+pub struct RareLabelEncoder {
+  tol : Double
+  max_categories : Int32
+  replace_with : String
+  kept : Map[String, Map[String, Bool]]
+  cols : Array[String]
+  fitted : Bool
+}
+pub fn RareLabelEncoder::new(tol? : Double, max_categories? : Int32, replace_with? : String) -> Self
+pub impl @pipe.FrameTransform for RareLabelEncoder
+pub impl @moonbitstack/moonft/spec.FrameTransformer for RareLabelEncoder
 
 pub struct TargetEncoder {
   smoothing : Double
@@ -62,6 +142,8 @@ pub fn WoeEncoder::fit(Self, Array[String], Array[Int32]) -> Self raise @moonbit
 pub fn WoeEncoder::information_value(Self) -> Double
 pub fn WoeEncoder::new(reg? : Double) -> Self
 pub fn WoeEncoder::transform(Self, Array[String]) -> Array[Double]
+pub fn WoeEncoder::woe_table(Self) -> Map[String, Double]
+pub impl @moonbitstack/moonml/spec.AotCompilable for WoeEncoder
 
 // Type aliases
 

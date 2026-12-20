@@ -2,6 +2,9 @@
 package "moonbitstack/moonft/select"
 
 import {
+  "moonbitlang/core/debug",
+  "moonbitstack/moondata/col",
+  "moonbitstack/moondata/pipe",
   "moonbitstack/moonml/spec",
   "moonbitstack/moonvec",
 }
@@ -11,6 +14,60 @@ import {
 // Errors
 
 // Types and methods
+pub struct AnovaFSelector {
+  alpha : Double
+  k : Int32?
+  f_vals : Array[Double]
+  p_vals : Array[Double]
+  keep : Array[Int32]
+  fitted : Bool
+}
+pub fn AnovaFSelector::f_scores(Self) -> Array[Double]
+pub fn AnovaFSelector::fit(Self, @moonvec.NDArray, Array[Int32]) -> Self raise @spec.Refused
+pub fn AnovaFSelector::new(alpha? : Double, k? : Int32) -> Self
+pub fn AnovaFSelector::p_values(Self) -> Array[Double]
+pub fn AnovaFSelector::selected(Self) -> Array[Int32]
+pub fn AnovaFSelector::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+
+pub struct BorutaSelector {
+  n_trials : Int32
+  alpha : Double
+  seed : UInt64
+  statuses : Array[BorutaStatus]
+  hit_counts : Array[Int32]
+  keep : Array[Int32]
+  fitted : Bool
+}
+pub fn BorutaSelector::fit(Self, @moonvec.NDArray, Array[Double]) -> Self raise @spec.Refused
+pub fn BorutaSelector::hits(Self) -> Array[Int32]
+pub fn BorutaSelector::new(n_trials? : Int32, alpha? : Double, seed? : UInt64) -> Self raise @spec.Refused
+pub fn BorutaSelector::selected(Self) -> Array[Int32]
+pub fn BorutaSelector::statuses(Self) -> Array[BorutaStatus]
+pub fn BorutaSelector::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BorutaStatus {
+  Confirmed
+  Tentative
+  Rejected
+}
+
+pub struct Chi2Selector {
+  bins : Int32
+  alpha : Double
+  k : Int32?
+  scores : Array[Double]
+  p_vals : Array[Double]
+  keep : Array[Int32]
+  fitted : Bool
+}
+pub fn Chi2Selector::chi2_scores(Self) -> Array[Double]
+pub fn Chi2Selector::fit(Self, @moonvec.NDArray, Array[Int32]) -> Self raise @spec.Refused
+pub fn Chi2Selector::new(bins? : Int32, alpha? : Double, k? : Int32) -> Self
+pub fn Chi2Selector::p_values(Self) -> Array[Double]
+pub fn Chi2Selector::selected(Self) -> Array[Int32]
+pub fn Chi2Selector::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+
 pub struct CorrelationFilter {
   threshold : Double
   keep : Array[Int32]
@@ -18,6 +75,22 @@ pub struct CorrelationFilter {
 }
 pub fn CorrelationFilter::new(threshold? : Double) -> Self
 pub impl @spec.Transformer for CorrelationFilter
+
+pub struct DropHighPsiFeatures {
+  threshold : Double
+  bins : Int32
+  psi_vals : Array[Double]
+  keep : Array[Int32]
+  keep_cols : Array[String]
+  fitted : Bool
+}
+pub fn DropHighPsiFeatures::fit_compare(Self, @moonvec.NDArray, @moonvec.NDArray) -> Self raise @spec.Refused
+pub fn DropHighPsiFeatures::fit_compare_df(Self, @col.DataFrame, @col.DataFrame, Array[String]) -> Self raise @spec.Refused
+pub fn DropHighPsiFeatures::new(threshold? : Double, bins? : Int32) -> Self
+pub fn DropHighPsiFeatures::psi_values(Self) -> Array[Double]
+pub fn DropHighPsiFeatures::selected(Self) -> Array[Int32]
+pub fn DropHighPsiFeatures::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+pub impl @pipe.FrameTransform for DropHighPsiFeatures
 
 pub struct L1Selector {
   alpha : Double
@@ -49,6 +122,15 @@ pub fn RfeSelector::fit(Self, @moonvec.NDArray, Array[Double]) -> Self raise @sp
 pub fn RfeSelector::new(n_features_to_select? : Int32) -> Self
 pub fn RfeSelector::selected(Self) -> Array[Int32]
 pub fn RfeSelector::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+
+pub struct SmartCorrelatedSelection {
+  threshold : Double
+  keep : Array[Int32]
+  fitted : Bool
+}
+pub fn SmartCorrelatedSelection::new(threshold? : Double) -> Self
+pub fn SmartCorrelatedSelection::selected(Self) -> Array[Int32]
+pub impl @spec.Transformer for SmartCorrelatedSelection
 
 pub struct VarianceThreshold {
   threshold : Double
