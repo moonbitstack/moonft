@@ -11,6 +11,9 @@ import {
 }
 
 // Values
+pub fn ts_lag_matrix(ArrayView[Double], Int32) -> Array[Array[Double]] raise @spec.Refused
+
+pub fn ts_stats(ArrayView[Double]) -> Array[Double]
 
 // Errors
 

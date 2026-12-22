@@ -9,6 +9,9 @@ import {
 }
 
 // Values
+pub fn cyclical_pair(Double, Double) -> (Double, Double)
+
+pub fn date_features(Int32, Int32, Int32, Int32, Int32) -> Array[Double]
 
 // Errors
 

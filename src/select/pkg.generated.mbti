@@ -10,6 +10,9 @@ import {
 }
 
 // Values
+pub fn mrmr_select(@moonvec.NDArray, ArrayView[Double], Int32) -> Array[Int32] raise @spec.Refused
+
+pub fn null_imp_select(@moonvec.NDArray, ArrayView[Double], n_perms? : Int32, seed? : UInt64) -> Array[Int32] raise @spec.Refused
 
 // Errors
 

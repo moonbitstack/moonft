@@ -8,6 +8,9 @@ import {
 }
 
 // Values
+pub fn opt_bin_monotone(ArrayView[Double], ArrayView[Int32], n_prebins? : Int32, increasing? : Bool) -> OptBinResult raise @moonbitstack/moonml/spec.Refused
+
+pub fn scorecard_points(Double, Double, base_score? : Double, base_odds? : Double, pdo? : Double, n_features? : Int32) -> Double
 
 // Errors
 
@@ -33,6 +36,14 @@ pub fn CrossFoldTargetEncoder::new(smoothing? : Double, n_splits? : Int32, seed?
 pub fn CrossFoldTargetEncoder::transform(Self, Array[String]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
 pub impl @pipe.FrameTransform for CrossFoldTargetEncoder
 pub impl @moonbitstack/moonml/spec.AotCompilable for CrossFoldTargetEncoder
+
+pub struct FreqEnc {
+  normalize : Bool
+  counts : Map[String, Double]
+  total : Double
+}
+pub fn FreqEnc::fit(ArrayView[String], normalize? : Bool) -> Self
+pub fn FreqEnc::transform(Self, ArrayView[String]) -> Array[Double]
 
 pub struct HashingEncoder {
   n_components : Int32
@@ -94,6 +105,13 @@ pub impl @pipe.FrameTransform for OneHotEncoder
 pub impl @moonbitstack/moonft/spec.FrameTransformer for OneHotEncoder
 pub impl @moonbitstack/moonml/spec.Transformer for OneHotEncoder
 
+pub(all) struct OptBinResult {
+  edges : Array[Double]
+  event_rates : Array[Double]
+  woes : Array[Double]
+  iv : Double
+}
+
 pub struct OrderedTargetEncoder {
   smoothing : Double
   vocab : Map[String, Int32]
@@ -124,6 +142,14 @@ pub fn RareLabelEncoder::new(tol? : Double, max_categories? : Int32, replace_wit
 pub impl @pipe.FrameTransform for RareLabelEncoder
 pub impl @moonbitstack/moonft/spec.FrameTransformer for RareLabelEncoder
 
+pub struct SimEnc {
+  prototypes : Array[String]
+  proto_grams : Array[Map[String, Bool]]
+  n_gram : Int32
+}
+pub fn SimEnc::fit(ArrayView[String], n_gram? : Int32) -> Self
+pub fn SimEnc::transform(Self, ArrayView[String]) -> Array[Array[Double]]
+
 pub struct TargetEncoder {
   smoothing : Double
   global_mean : Double
@@ -132,6 +158,13 @@ pub struct TargetEncoder {
 pub fn TargetEncoder::fit(Self, Array[String], Array[Double]) -> Self raise @moonbitstack/moonml/spec.Refused
 pub fn TargetEncoder::new(smoothing? : Double) -> Self
 pub fn TargetEncoder::transform(Self, Array[String]) -> Array[Double]
+
+pub struct TfidfFeat {
+  vocab : Map[String, Int32]
+  idf : Array[Double]
+}
+pub fn TfidfFeat::fit(ArrayView[String]) -> Self
+pub fn TfidfFeat::transform(Self, ArrayView[String]) -> Array[Array[Double]]
 
 pub struct WoeEncoder {
   reg : Double

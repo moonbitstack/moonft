@@ -107,3 +107,40 @@ pub fn boruta_hit_bound(
 } {
   hits >= 0 && hits <= n_trials
 }
+
+///|
+/// Monotone optimal WOE adjacent bin rates satisfy transitivity `r0 <= r1 <= r2`.
+pub fn law_optbin_monotone_adj(
+  r0 : Int32,
+  r1 : Int32,
+  r2 : Int32,
+) -> Bool where {
+  proof_require: r0 <= r1 && r1 <= r2,
+  proof_ensure: ok => ok && r0 <= r2,
+} {
+  r0 <= r2
+}
+
+///|
+/// Scorecard PDO linearity: doubling odds changes score by exact `pdo` step.
+pub fn law_scorecard_pdo_step(
+  base_score : Int32,
+  pdo : Int32,
+) -> Int32 where {
+  proof_require: base_score >= 0 && base_score <= 1000 && pdo >= 1 && pdo <= 200,
+  proof_ensure: next_score => next_score - base_score == pdo,
+} {
+  base_score + pdo
+}
+
+///|
+/// Time-series lag index `t - lag` strictly precedes target time `t` when `lag >= 1`.
+pub fn law_lag_non_positive_no_leak(
+  t : Int32,
+  lag : Int32,
+) -> Int32 where {
+  proof_require: lag >= 1 && lag <= 10000 && t >= lag && t <= 1000000,
+  proof_ensure: src => src >= 0 && src < t,
+} {
+  t - lag
+}
