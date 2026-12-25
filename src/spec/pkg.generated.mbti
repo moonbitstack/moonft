@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitstack/moonft/spec"
 
 import {
@@ -44,14 +44,10 @@ pub struct FramePipeline {
 pub fn FramePipeline::new(Array[FrameStage]) -> Self
 pub impl @pipe.FrameTransform for FramePipeline
 
-pub struct FrameStage {
-  // private fields
-}
+type FrameStage
 pub impl @pipe.FrameTransform for FrameStage
 
-pub struct Stage {
-  // private fields
-}
+type Stage
 
 // Type aliases
 pub using @moonbitstack/moonml/spec {type Refused}

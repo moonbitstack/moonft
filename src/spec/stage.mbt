@@ -13,8 +13,8 @@ pub(open) trait FrameTransformer {
 
 ///|
 /// Type-erased DataFrame stage implementing `@moondata/pipe.FrameTransform`.
-pub struct FrameStage {
-  priv apply_fn : (@col.DataFrame) -> @col.DataFrame raise @col.Refused
+struct FrameStage {
+  apply_fn : (@col.DataFrame) -> @col.DataFrame raise @col.Refused
 }
 
 ///|
@@ -96,9 +96,9 @@ pub fn seed_bytes(seed : UInt64) -> Bytes {
 
 ///|
 /// Type-erased feature stage wrapping any `@moonml/spec.Transformer`.
-pub struct Stage {
-  priv fit_fn : (@moonvec.NDArray) -> Stage raise @ml_spec.Refused
-  priv transform_fn : (@moonvec.NDArray) -> @moonvec.NDArray raise @ml_spec.Refused
+struct Stage {
+  fit_fn : (@moonvec.NDArray) -> Stage raise @ml_spec.Refused
+  transform_fn : (@moonvec.NDArray) -> @moonvec.NDArray raise @ml_spec.Refused
 }
 
 ///|
