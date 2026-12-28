@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>moonft — tabular feature engineering for MoonBit</title>
+<meta name="description" content="moonft is a tabular feature engineering library for MoonBit: imputation, categorical encoding, scaling, Deep Feature Synthesis and feature selection behind one Transformer contract.">
+<script>
+  document.documentElement.dataset.theme =
+    window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%23f9f6ef'/%3E%3Cpath d='M9 35C9 22 12 7 22 7c4 0 6.5 2.5 6.5 5.6 0 3.7-3 5.4-7.8 5.4H10m11 0 1.6 10.4c.7 4.3 3.2 6 7.4 6 2.5 0 4.2-1 5.2-3.3M21 24h15' fill='none' stroke='%2317140e' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='35' cy='8' r='1.8' fill='%23b1542f'/%3E%3C/svg%3E">
+<script type="module" src="assets/site.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="logo" href="index.html" aria-label="moonft home">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 41C10 27 13.5 8 26 8c4.8 0 7.5 2.8 7.5 6.4 0 4.3-3.4 6.2-9 6.2H11m14 0 2 11.4c.8 4.8 3.7 6.9 8.5 6.9 2.8 0 4.7-1.1 5.9-3.7M24 28h17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="39.5" cy="9.5" r="1.9" fill="var(--accent)"/></svg>
+      <b>moonft</b>
+    </a>
+    <nav class="mainnav" aria-label="Primary">
+      <a href="#about" aria-current="page">Overview</a>
+      <a href="#stages">Stages</a>
+      <a href="#quickstart">Quick start</a>
+      <a href="#reference">Reference</a>
+    </nav>
+    <div class="tools">
+      <a href="https://github.com/moonbitstack/moonft" target="_blank" rel="noopener">GitHub ↗</a>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch theme"><i aria-hidden="true"></i><span>Dark</span></button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div class="split">
+        <div class="copy">
+          <div class="eyebrow mono">
+            <span>Feature engineering for MoonBit</span>
+            <span class="dash" aria-hidden="true"><i></i><i></i><i></i></span>
+            <i class="dot" aria-hidden="true"></i>
+          </div>
+          <h1><span>Tables in.</span><span class="soft">Signal out.</span></h1>
+          <p class="lede">Impute gaps, encode categories, scale columns, synthesize relational features and select what carries signal. One quiet transformer contract from raw table to model-ready matrix.</p>
+          <div class="actions">
+            <a class="btn-line" href="#quickstart">Start the pipeline
+              <svg width="14" height="10" viewBox="0 0 14 10" aria-hidden="true"><path d="M0 5h12M8.5 1.5L12 5l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+            </a>
+            <a class="textlink" href="#reference">API reference</a>
+          </div>
+          <div class="hero-meta">
+            <span><b>8</b>packages</span>
+            <span><b>5</b>stages</span>
+            <span><b>4</b>targets</span>
+          </div>
+        </div>
+
+        <span class="vrule" aria-hidden="true"></span>
+
+        <div class="specimen">
+          <div class="spec-head">
+            <span class="lab mono">Live specimen · 5 rows</span>
+            <span class="leader" aria-hidden="true"></span>
+            <div class="tabs" role="tablist" aria-label="Feature pipeline stage">
+              <button type="button" class="on" data-view="raw">Raw</button>
+              <button type="button" data-view="impute">Impute</button>
+              <button type="button" data-view="encode">Encode</button>
+              <button type="button" data-view="scale">Scale</button>
+            </div>
+          </div>
+          <table class="data-table" aria-label="Live feature specimen table">
+            <thead><tr><th>row</th><th>age</th><th>city</th><th>spend</th><th>churn</th></tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+          <div class="spec-note"><i aria-hidden="true"></i><span id="note" role="status" aria-live="polite">Loading live specimen…</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="about">
+    <div class="wrap">
+      <div class="rule rule--a" aria-hidden="true"></div>
+      <div class="split">
+        <div class="marg"><span class="lab mono"><i class="lead" aria-hidden="true"></i>01 — Overview</span></div>
+        <span class="vrule" aria-hidden="true"></span>
+        <div class="body">
+          <p class="intro-lead">Five precise moves between a raw table and a matrix a model can trust.</p>
+          <div class="intro-body">
+            <p>moonft implements the <code>Transformer</code> contract from <code>moonml/spec</code>. Every stage fits on training data and transforms any split; a <code>FeaturePipeline</code> is itself a transformer, so preprocessing stays one honest object.</p>
+            <p>It works on <code>NDArray</code> matrices and <code>DataFrame</code> columns, handles relational feature synthesis through entity graphs, and builds on all four MoonBit targets.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="stages">
+    <div class="wrap">
+      <div class="rule rule--b" aria-hidden="true"></div>
+      <div class="split">
+        <div class="marg"><span class="lab mono"><i class="lead" aria-hidden="true"></i>02 — Stages</span></div>
+        <span class="vrule" aria-hidden="true"></span>
+        <div class="body">
+          <div class="stage-list">
+            <div class="stage-row">
+              <div class="stage-head"><span class="no">01</span><h3>Impute</h3></div>
+              <p>Fill missing values with column statistics, nearest observed neighbours or iterative chained regression.</p>
+              <div class="types">SimpleImputer · KnnImputer · IterativeImputer · MissingIndicator</div>
+            </div>
+            <div class="stage-row">
+              <div class="stage-head"><span class="no">02</span><h3>Encode</h3></div>
+              <p>Map categories to honest numeric columns, with smoothed target statistics and leakage-safe ordering.</p>
+              <div class="types">OneHot · Ordinal · Target · WOE · CatBoost · Hashing</div>
+            </div>
+            <div class="stage-row">
+              <div class="stage-head"><span class="no">03</span><h3>Scale</h3></div>
+              <p>Bring columns to a common range, fold tails and skew, or cut values into ordered bins.</p>
+              <div class="types">Standard · MinMax · Robust · Quantile · Power · KBinsDiscretizer</div>
+            </div>
+            <div class="stage-row">
+              <div class="stage-head"><span class="no">04</span><h3>Synthesize</h3></div>
+              <p>Grow polynomial interactions, and aggregate child rows across entity relationships.</p>
+              <div class="types">PolynomialFeatures · EntitySet · DeepFeatureSynthesis</div>
+            </div>
+            <div class="stage-row">
+              <div class="stage-head"><span class="no">05</span><h3>Select</h3></div>
+              <p>Remove flat, collinear and weak columns by variance, correlation, information and recursive elimination.</p>
+              <div class="types">Variance · Correlation · MutualInfo · L1Selector · RfeSelector</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="quickstart">
+    <div class="wrap">
+      <div class="rule rule--c" aria-hidden="true"></div>
+      <div class="split">
+        <div class="marg"><span class="lab mono"><i class="lead" aria-hidden="true"></i>03 — Quick start</span></div>
+        <span class="vrule" aria-hidden="true"></span>
+        <div class="body">
+          <div class="code-wrap">
+            <div class="code-copy">
+              <h2>Compose.<br><span style="color:var(--ghost)">Fit. Transform.</span></h2>
+              <p>Every transformer shares the same two methods. Fit the pipeline once, then reuse it wherever the model meets new rows.</p>
+            </div>
+            <div>
+              <div class="code-meta"><span class="mono">MoonBit</span><span class="ticks" aria-hidden="true"></span><span class="mono">moonbitstack/moonft</span></div>
+<pre class="code" data-lang="mbt"><span class="c">// fit on training data, transform every split</span>
+let x = @moonft.from_rows([[1.0, 10.0], [2.0, 20.0], [4.0, 30.0]])
+let pipe = @moonft.FeaturePipeline::new([
+  @moonft.stage(@moonft.MinMaxScaler::new()),
+  @moonft.stage(@moonft.VarianceThreshold::new()),
+])
+let fitted = @moonft.Transformer::<span class="k">fit</span>(pipe, x)
+let out = @moonft.Transformer::<span class="k">transform</span>(fitted, x)
+assert_eq(out.shape(), [3, <span class="k">2</span>])</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="reference">
+    <div class="wrap">
+      <div class="rule rule--a" aria-hidden="true"></div>
+      <div class="split">
+        <div class="marg"><span class="lab mono"><i class="lead" aria-hidden="true"></i>04 — Reference</span></div>
+        <span class="vrule" aria-hidden="true"></span>
+        <div class="body">
+          <div class="ref-grid">
+            <div class="ref-col">
+              <h4>Matrix surface<i></i></h4>
+              <ul><li>from_rows<span>fn</span></li><li>to_rows<span>fn</span></li><li>stage<span>fn</span></li><li>FeaturePipeline<span>struct</span></li><li>Transformer<span>trait</span></li></ul>
+            </div>
+            <div class="ref-col">
+              <h4>DataFrame surface<i></i></h4>
+              <ul><li>FrameTransformer<span>trait</span></li><li>fit_df<span>fn</span></li><li>transform_df<span>fn</span></li><li>SimpleImputer::fill_df<span>fn</span></li></ul>
+            </div>
+            <div class="ref-col">
+              <h4>Strategies<i></i></h4>
+              <ul><li>ImputeStrategy<span>enum</span></li><li>BinStrategy<span>enum</span></li><li>PowerMethod<span>enum</span></li><li>KnnWeights<span>enum</span></li><li>AggKind / TransKind<span>enum</span></li></ul>
+            </div>
+            <div class="ref-col">
+              <h4>Proved invariants<i></i></h4>
+              <ul><li>dfs_depth_bound<span>lemma</span></li><li>discretizer_bin_clamp<span>lemma</span></li><li>onehot_output_width<span>lemma</span></li><li>poly2_feature_count<span>lemma</span></li></ul>
+            </div>
+          </div>
+          <p class="ref-note">The full reference is generated from package interfaces and source comments, so every signature and parameter stays in step with the code.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="rule rule--d" aria-hidden="true"></div>
+    <div class="foot">
+      <a class="logo" href="index.html" aria-label="moonft home">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 41C10 27 13.5 8 26 8c4.8 0 7.5 2.8 7.5 6.4 0 4.3-3.4 6.2-9 6.2H11m14 0 2 11.4c.8 4.8 3.7 6.9 8.5 6.9 2.8 0 4.7-1.1 5.9-3.7M24 28h17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="39.5" cy="9.5" r="1.9" fill="var(--accent)"/></svg>
+        <b>moonft</b>
+      </a>
+      <p>Tabular feature engineering for MoonBit. Apache-2.0.</p>
+      <div class="right">
+        <a href="https://github.com/moonbitstack/moonft" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="https://mooncakes.io/docs/moonbitstack/moonft" target="_blank" rel="noopener">mooncakes ↗</a>
+        <span>Apache-2.0</span>
+      </div>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,12 @@
+pkgtype(kind: "foreign_library")
+
+supported_targets = "js"
+
+import {
+  "moonbitlang/core/json",
+  "moonbitstack/moonft",
+  "moonbitstack/moonft/encode" @enc,
+  "moonbitstack/moonft/impute" @imp,
+  "moonbitstack/moonft/scale" @scl,
+  "moonbitstack/moonml/spec" @ml_spec,
+}
