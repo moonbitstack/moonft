@@ -87,6 +87,7 @@
 
   <section class="block" id="about">
     <div class="wrap">
+      <h2 class="sr-only">Overview</h2>
       <div class="rule rule--a" aria-hidden="true"></div>
       <div class="split">
         <div class="marg"><span class="lab mono"><i class="lead" aria-hidden="true"></i>01 — Overview</span></div>
@@ -104,6 +105,7 @@
 
   <section class="block" id="stages">
     <div class="wrap">
+      <h2 class="sr-only">Stages</h2>
       <div class="rule rule--b" aria-hidden="true"></div>
       <div class="split">
         <div class="marg"><span class="lab mono"><i class="lead" aria-hidden="true"></i>02 — Stages</span></div>
@@ -150,7 +152,7 @@
         <div class="body">
           <div class="code-wrap">
             <div class="code-copy">
-              <h2>Compose.<br><span style="color:var(--ghost)">Fit. Transform.</span></h2>
+              <h2>Compose.<br><span class="ghost">Fit. Transform.</span></h2>
               <p>Every transformer shares the same two methods. Fit the pipeline once, then reuse it wherever the model meets new rows.</p>
             </div>
             <div>
@@ -173,6 +175,7 @@ assert_eq(out.shape(), [3, <span class="k">2</span>])</pre>
 
   <section class="block" id="reference">
     <div class="wrap">
+      <h2 class="sr-only">Reference</h2>
       <div class="rule rule--a" aria-hidden="true"></div>
       <div class="split">
         <div class="marg"><span class="lab mono"><i class="lead" aria-hidden="true"></i>04 — Reference</span></div>
@@ -180,19 +183,19 @@ assert_eq(out.shape(), [3, <span class="k">2</span>])</pre>
         <div class="body">
           <div class="ref-grid">
             <div class="ref-col">
-              <h4>Matrix surface<i></i></h4>
+              <h4>Matrix surface<i aria-hidden="true"></i></h4>
               <ul><li>from_rows<span>fn</span></li><li>to_rows<span>fn</span></li><li>stage<span>fn</span></li><li>FeaturePipeline<span>struct</span></li><li>Transformer<span>trait</span></li></ul>
             </div>
             <div class="ref-col">
-              <h4>DataFrame surface<i></i></h4>
+              <h4>DataFrame surface<i aria-hidden="true"></i></h4>
               <ul><li>FrameTransformer<span>trait</span></li><li>fit_df<span>fn</span></li><li>transform_df<span>fn</span></li><li>SimpleImputer::fill_df<span>fn</span></li></ul>
             </div>
             <div class="ref-col">
-              <h4>Strategies<i></i></h4>
+              <h4>Strategies<i aria-hidden="true"></i></h4>
               <ul><li>ImputeStrategy<span>enum</span></li><li>BinStrategy<span>enum</span></li><li>PowerMethod<span>enum</span></li><li>KnnWeights<span>enum</span></li><li>AggKind / TransKind<span>enum</span></li></ul>
             </div>
             <div class="ref-col">
-              <h4>Proved invariants<i></i></h4>
+              <h4>Proved invariants<i aria-hidden="true"></i></h4>
               <ul><li>dfs_depth_bound<span>lemma</span></li><li>discretizer_bin_clamp<span>lemma</span></li><li>onehot_output_width<span>lemma</span></li><li>poly2_feature_count<span>lemma</span></li></ul>
             </div>
           </div>

@@ -1,6 +1,6 @@
 :root{
   --bg:#f9f6ef; --soft:#f2ede3; --ink:#17140e; --muted:#6b6458; --faint:#8f8779; --ghost:#938b7c;
-  --hair:#e7e1d4; --hair-2:#cec5b4; --accent:#b1542f; --accent-soft:rgba(177,84,47,.10);
+  --hair:#e7e1d4; --hair-2:#c9bfae; --accent:#b1542f; --accent-soft:rgba(177,84,47,.10);
   --sel:rgba(177,84,47,.16);
   --sans:"Inter Tight","Segoe UI",sans-serif;
   --mono:"DM Mono","Consolas",monospace;
@@ -12,7 +12,9 @@ html[data-theme="dark"]{
   --accent-soft:rgba(221,142,104,.12); --sel:rgba(221,142,104,.2);
 }
 *{box-sizing:border-box}
-html{background:var(--bg);scroll-behavior:smooth;font-variant-ligatures:no-contextual}
+html{background:var(--bg);scroll-behavior:smooth;font-variant-ligatures:no-contextual;color-scheme:light}
+html[data-theme="dark"]{color-scheme:dark}
+section[id]{scroll-margin-top:88px}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15.5px;line-height:1.62;
   -webkit-user-select:none;user-select:none;overflow-x:hidden;
   transition:background-color .4s var(--ease),color .4s var(--ease)}
@@ -38,17 +40,20 @@ button{color:inherit}
 }
 .wrap{max-width:1320px;margin:0 auto;padding:0 56px}
 .mono{font-family:var(--mono);font-size:10px;letter-spacing:.07em;text-transform:uppercase;font-weight:400}
+.ghost{color:var(--ghost)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+a:focus-visible,button:focus-visible{outline:1px solid var(--accent);outline-offset:4px}
 
 /* ---------- broken hairline rhythm ---------- */
 .rule{display:block;height:1px;width:100%;background-repeat:no-repeat;background-size:100% 1px;background-position:0 0}
-.rule--a{background-image:linear-gradient(90deg,var(--hair) 0 14%,transparent 14% 14.6%,var(--hair-2) 14.6% 15.6%,transparent 15.6% 17%,var(--hair) 17% 42%,transparent 42% 44.5%,var(--hair-2) 44.5% 48%,transparent 48% 48.4%,var(--hair) 48.4% 81%,transparent 81% 81.5%,var(--hair) 81.5% 100%)}
-.rule--b{background-image:linear-gradient(90deg,var(--hair-2) 0 5%,transparent 5% 5.8%,var(--hair) 5.8% 23%,transparent 23% 23.4%,var(--hair-2) 23.4% 29%,transparent 29% 31.5%,var(--hair) 31.5% 62%,transparent 62% 62.8%,var(--hair) 62.8% 100%)}
-.rule--c{background-image:linear-gradient(90deg,var(--hair) 0 9%,transparent 9% 9.6%,var(--hair) 9.6% 10.8%,transparent 10.8% 13%,var(--hair-2) 13% 38%,transparent 38% 39.2%,var(--hair) 39.2% 74%,transparent 74% 75%,var(--hair-2) 75% 100%)}
-.rule--d{background-image:linear-gradient(90deg,transparent 0 2.6%,var(--hair) 2.6% 15%,transparent 15% 15.4%,var(--hair-2) 15.4% 21%,transparent 21% 22.8%,var(--hair) 22.8% 47%,transparent 47% 47.6%,var(--hair) 47.6% 53%,transparent 53% 54%,var(--hair-2) 54% 79%,transparent 79% 79.5%,var(--hair) 79.5% 100%)}
+.rule--a{background-image:linear-gradient(90deg,transparent 0 5%,var(--hair-2) 5% 5.9%,transparent 5.9% 12%,var(--hair-2) 12% 13.6%,transparent 13.6% 22%,var(--hair) 22% 24.6%,transparent 24.6% 32%,var(--hair) 32% 37%,transparent 37% 46%,var(--hair) 46% 56%,transparent 56% 64%,var(--hair) 64% 100%)}
+.rule--b{background-image:linear-gradient(90deg,var(--hair) 0 26%,transparent 26% 26.9%,var(--hair-2) 26.9% 28.6%,transparent 28.6% 37%,var(--hair) 37% 48%,transparent 48% 49%,var(--hair-2) 49% 52%,transparent 52% 61%,var(--hair) 61% 100%)}
+.rule--c{background-image:linear-gradient(90deg,transparent 0 13%,var(--hair-2) 13% 13.7%,transparent 13.7% 22%,var(--hair-2) 22% 23.2%,transparent 23.2% 34%,var(--hair) 34% 42%,transparent 42% 48%,var(--hair) 48% 57%,transparent 57% 67%,var(--hair-2) 67% 100%)}
+.rule--d{background-image:linear-gradient(90deg,var(--hair) 0 17%,transparent 17% 18.1%,var(--hair-2) 18.1% 22%,transparent 22% 23.2%,var(--hair) 23.2% 48%,transparent 48% 52%,var(--hair-2) 52% 56%,transparent 56% 57%,var(--hair) 57% 80%,transparent 80% 84%,var(--hair-2) 84% 100%)}
 
 /* ---------- header ---------- */
 .site-header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 93%,transparent);backdrop-filter:blur(12px)}
-.site-header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background-image:linear-gradient(90deg,var(--hair-2) 0 7%,transparent 7% 7.6%,var(--hair) 7.6% 31%,transparent 31% 31.4%,var(--hair-2) 31.4% 58%,transparent 58% 59.8%,var(--hair) 59.8% 88%,transparent 88% 88.5%,var(--hair-2) 88.5% 100%);background-size:100% 1px;background-repeat:no-repeat}
+.site-header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background-image:linear-gradient(90deg,var(--hair-2) 0 8%,transparent 8% 9.1%,var(--hair) 9.1% 29%,transparent 29% 29.8%,var(--hair-2) 29.8% 32.4%,transparent 32.4% 41%,var(--hair) 41% 65%,transparent 65% 66%,var(--hair-2) 66% 100%);background-size:100% 1px;background-repeat:no-repeat}
 .bar{display:flex;align-items:center;gap:36px;height:64px}
 .logo{display:flex;align-items:center;gap:8px;flex:none}
 .logo svg{width:24px;height:24px}
@@ -69,9 +74,9 @@ html[data-theme="dark"] .theme-btn i{background:linear-gradient(90deg,transparen
 .split{display:grid;grid-template-columns:minmax(0,3.1fr) 1px minmax(0,6.9fr);gap:0;position:relative}
 .split .marg{padding:0 44px 0 0;text-align:right;color:var(--muted);align-self:start}
 .marg .lab{display:inline-flex;align-items:center;justify-content:flex-end;white-space:nowrap}
-.marg .lead{display:inline-block;width:44px;height:1px;margin-right:12px;background:linear-gradient(90deg,transparent 0 4px,var(--hair-2) 4px 21px,transparent 21px 26px,var(--hair-2) 26px 44px)}
+.marg .lead{display:inline-block;width:54px;height:1px;margin-right:12px;background:linear-gradient(90deg,transparent 0 3px,var(--hair-2) 3px 13px,transparent 13px 18px,var(--hair-2) 18px 22px,transparent 22px 29px,var(--hair) 29px 54px)}
 .vrule{display:block;width:1px;background-repeat:no-repeat;background-size:1px 100%;position:relative;align-self:stretch;
-  background-image:linear-gradient(180deg,var(--hair-2) 0 11%,transparent 11% 12.2%,var(--hair) 12.2% 36%,transparent 36% 37%,var(--hair-2) 37% 43%,transparent 43% 44.2%,var(--hair) 44.2% 73%,transparent 73% 74.2%,var(--hair-2) 74.2% 100%)}
+  background-image:linear-gradient(180deg,transparent 0 4%,var(--hair-2) 4% 5.6%,transparent 5.6% 13%,var(--hair) 13% 21%,transparent 21% 22%,var(--hair-2) 22% 24%,transparent 24% 35%,var(--hair) 35% 46%,transparent 46% 47.2%,var(--hair-2) 47.2% 51%,transparent 51% 66%,var(--hair) 66% 100%)}
 .vrule::before,.vrule::after{content:"";position:absolute;left:-4px;width:9px;height:1px;background:var(--hair-2)}
 .vrule::before{top:0}
 .vrule::after{bottom:0}
@@ -130,7 +135,7 @@ table.data-table{width:100%;border-collapse:collapse;font-family:var(--mono);fon
 /* ---------- sections ---------- */
 .block{padding:0}
 .block .split{padding:116px 0 122px}
-.block .body h2{font-weight:400;font-size:clamp(34px,3.9vw,52px);line-height:1.08;letter-spacing:-.035em;margin:0}
+.block .body h2{font-weight:400;font-size:clamp(34px,3.9vw,52px);line-height:1.08;letter-spacing:-.035em;margin:0;text-wrap:balance}
 .body h2 em{font-style:italic;font-weight:300}
 .intro-lead{margin:0 0 34px auto;max-width:17em}
 .intro-body{display:grid;grid-template-columns:1fr 1fr;gap:42px;color:var(--muted);font-size:13.5px;line-height:1.78;max-width:660px;margin-left:auto;text-align:right}
@@ -141,10 +146,10 @@ table.data-table{width:100%;border-collapse:collapse;font-family:var(--mono);fon
 .stage-list{margin-top:8px}
 .stage-row{position:relative;padding:30px 0;text-align:right;transition:padding .3s var(--ease)}
 .stage-row:hover{padding-right:10px}
-.stage-row::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background-repeat:no-repeat;background-size:100% 1px;background-image:linear-gradient(90deg,var(--hair) 0 20%,transparent 20% 20.5%,var(--hair-2) 20.5% 27%,transparent 27% 29.2%,var(--hair) 29.2% 55%,transparent 55% 55.6%,var(--hair) 55.6% 100%)}
-.stage-row:nth-child(2)::after{background-image:linear-gradient(90deg,var(--hair-2) 0 8%,transparent 8% 9%,var(--hair) 9% 33%,transparent 33% 33.4%,var(--hair-2) 33.4% 41%,transparent 41% 43.6%,var(--hair) 43.6% 78%,transparent 78% 78.5%,var(--hair) 78.5% 100%)}
-.stage-row:nth-child(3)::after{background-image:linear-gradient(90deg,var(--hair) 0 12%,transparent 12% 12.8%,var(--hair) 12.8% 15%,transparent 15% 17.6%,var(--hair-2) 17.6% 44%,transparent 44% 44.6%,var(--hair) 44.6% 68%,transparent 68% 67%,var(--hair) 68% 100%)}
-.stage-row:nth-child(4)::after{background-image:linear-gradient(90deg,var(--hair-2) 0 18%,transparent 18% 18.4%,var(--hair) 18.4% 26%,transparent 26% 27.8%,var(--hair-2) 27.8% 31%,transparent 31% 32%,var(--hair) 32% 61%,transparent 61% 63%,var(--hair) 63% 100%)}
+.stage-row::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background-repeat:no-repeat;background-size:100% 1px;background-image:linear-gradient(90deg,transparent 0 4%,var(--hair-2) 4% 4.8%,transparent 4.8% 13%,var(--hair-2) 13% 14.2%,transparent 14.2% 26%,var(--hair) 26% 30%,transparent 30% 38%,var(--hair) 38% 52%,transparent 52% 54%,var(--hair) 54% 100%)}
+.stage-row:nth-child(2)::after{background-image:linear-gradient(90deg,var(--hair) 0 14%,transparent 14% 15%,var(--hair-2) 15% 18%,transparent 18% 29%,var(--hair-2) 29% 30.2%,transparent 30.2% 41%,var(--hair) 41% 57%,transparent 57% 61%,var(--hair-2) 61% 68%,transparent 68% 70%,var(--hair) 70% 100%)}
+.stage-row:nth-child(3)::after{background-image:linear-gradient(90deg,transparent 0 7%,var(--hair) 7% 16%,transparent 16% 16.8%,var(--hair-2) 16.8% 18.4%,transparent 18.4% 29%,var(--hair) 29% 45%,transparent 45% 46.2%,var(--hair-2) 46.2% 50%,transparent 50% 65%,var(--hair) 65% 100%)}
+.stage-row:nth-child(4)::after{background-image:linear-gradient(90deg,var(--hair-2) 0 9%,transparent 9% 10.2%,var(--hair) 10.2% 25%,transparent 25% 34%,var(--hair-2) 34% 37%,transparent 37% 38%,var(--hair) 38% 60%,transparent 60% 61.4%,var(--hair-2) 61.4% 100%)}
 .stage-row:last-child{padding-bottom:4px}
 .stage-row:last-child::after{display:none}
 .stage-row .stage-head{display:flex;justify-content:flex-end;align-items:baseline;gap:13px}
@@ -168,10 +173,10 @@ pre.code .k{color:var(--accent)}
 /* reference */
 .ref-grid{display:grid;grid-template-columns:1fr 1fr;gap:44px 56px;margin-top:6px}
 .ref-col{position:relative;padding-top:21px;text-align:right}
-.ref-col::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;background-repeat:no-repeat;background-size:100% 1px;background-image:linear-gradient(90deg,var(--hair-2) 0 9%,transparent 9% 9.8%,var(--hair) 9.8% 37%,transparent 37% 38%,var(--hair-2) 38% 55%,transparent 55% 56.4%,var(--hair) 56.4% 100%)}
-.ref-col:nth-child(2)::before{background-image:linear-gradient(90deg,var(--hair) 0 23%,transparent 23% 23.6%,var(--hair-2) 23.6% 41%,transparent 41% 43.8%,var(--hair) 43.8% 74%,transparent 74% 75%,var(--hair) 75% 100%)}
-.ref-col:nth-child(3)::before{background-image:linear-gradient(90deg,var(--hair-2) 0 5%,transparent 5% 6%,var(--hair) 6% 29%,transparent 29% 29.5%,var(--hair-2) 29.5% 32%,transparent 32% 34.2%,var(--hair) 34.2% 100%)}
-.ref-col:nth-child(4)::before{background-image:linear-gradient(90deg,var(--hair) 0 15%,transparent 15% 15.6%,var(--hair-2) 15.6% 18%,transparent 18% 20%,var(--hair) 20% 45%,transparent 45% 45.8%,var(--hair-2) 45.8% 100%)}
+.ref-col::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;background-repeat:no-repeat;background-size:100% 1px;background-image:linear-gradient(90deg,transparent 0 6%,var(--hair-2) 6% 7.2%,transparent 7.2% 19%,var(--hair) 19% 37%,transparent 37% 39%,var(--hair-2) 39% 100%)}
+.ref-col:nth-child(2)::before{background-image:linear-gradient(90deg,var(--hair) 0 28%,transparent 28% 29%,var(--hair-2) 29% 32%,transparent 32% 47%,var(--hair) 47% 64%,transparent 64% 66%,var(--hair-2) 66% 100%)}
+.ref-col:nth-child(3)::before{background-image:linear-gradient(90deg,transparent 0 12%,var(--hair-2) 12% 13%,transparent 13% 24%,var(--hair) 24% 44%,transparent 44% 45%,var(--hair-2) 45% 52%,transparent 52% 63%,var(--hair) 63% 100%)}
+.ref-col:nth-child(4)::before{background-image:linear-gradient(90deg,var(--hair) 0 21%,transparent 21% 22.2%,var(--hair-2) 22.2% 25%,transparent 25% 37%,var(--hair) 37% 55%,transparent 55% 56%,var(--hair-2) 56% 64%,transparent 64% 75%,var(--hair) 75% 100%)}
 .ref-col h4{margin:0 0 14px;font-weight:500;font-size:12.5px;letter-spacing:-.005em;display:flex;justify-content:flex-end;align-items:center;gap:8px}
 .ref-col h4 i{width:4px;height:4px;border-radius:50%;background:var(--accent);display:block}
 .ref-col ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.01em}

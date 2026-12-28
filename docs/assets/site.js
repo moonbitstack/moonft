@@ -16,6 +16,7 @@ function paintTheme() {
       "aria-label",
       dark ? "Switch to light theme" : "Switch to dark theme",
     );
+    themeBtn.setAttribute("aria-pressed", dark ? "true" : "false");
   }
 }
 
