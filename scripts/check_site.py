@@ -165,6 +165,10 @@ def check_page(path: Path, css: str, errors: list[str], package_count: int) -> N
                 fail(errors, f"{name}: missing docs/assets/{asset}")
         if "<svg" not in header or "viewBox" not in header:
             fail(errors, f"{name}: header has no inline vector logo")
+        if header.count("<rect") < 6 or footer.count("<rect") < 6:
+            fail(errors, f"{name}: header and footer marks must keep the six stepped cells")
+        if "M10 41" in html:
+            fail(errors, f"{name}: retired ft monogram is still referenced")
         if "moonft_specimen" in html:
             fail(errors, f"{name}: demo data must live in the compiled engine, not the page")
 
@@ -188,8 +192,16 @@ def main() -> int:
     logo = LOGO_PATH.read_text(encoding="utf-8")
     if "<svg" not in logo or "xmlns=" not in logo:
         fail(errors, "docs/assets/logo.svg is not a standalone SVG with xmlns")
-    if "<rect" in logo:
-        fail(errors, "docs/assets/logo.svg must not be trapped in a box container")
+    if 'viewBox="0 0 48 48"' not in logo:
+        fail(errors, "docs/assets/logo.svg must keep the 48x48 viewBox")
+    if re.search(r'<rect[^>]*width="48"', logo):
+        fail(errors, "docs/assets/logo.svg must not carry a full-bleed background rect")
+    if logo.count("<rect") < 6:
+        fail(errors, "docs/assets/logo.svg must keep the six stepped cells")
+    if "#b1542f" not in logo:
+        fail(errors, "docs/assets/logo.svg must keep the terracotta node")
+    if "M10 41" in logo:
+        fail(errors, "docs/assets/logo.svg still carries the retired ft monogram")
 
     check_css(css, errors)
     check_js(js, errors)
