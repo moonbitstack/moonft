@@ -42,6 +42,8 @@ jobs:
       - name: check the site
         run: |
           moon update
+          python3 scripts/gen_api.py
+          git diff --exit-code docs/index.html
           python3 scripts/check_site.py
           python3 scripts/check_snippets.py
 

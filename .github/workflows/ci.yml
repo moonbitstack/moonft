@@ -80,6 +80,12 @@ jobs:
       - name: the code in the docs compiles
         if: ${{ runner.os == 'Linux' }}
         run: python3 scripts/check_snippets.py
+      - name: docs API reference and site checks
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          python3 scripts/gen_api.py
+          git diff --exit-code docs/index.html
+          python3 scripts/check_site.py
   conformance:
     runs-on: ubuntu-26.04
     steps:

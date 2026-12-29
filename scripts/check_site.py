@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Check the static moonft site against the house rules.
+"""Check the single-page moonft broadsheet site against the house rules.
 
-The site is plain English, binary light/dark and rendered from docs/ with one
-shared stylesheet and script. This script verifies the invariants that are
-easy to lose in a redesign: all pages exist, share the same signature, carry
-repository links, keep the custom scrollbar inside its feature query, block
-selection outside code and never bring back language switching or schedules.
-
-Only the standard library is used; the script exits non-zero on any failure.
+Verifies: single docs/index.html page only, English only, binary Day/Night
+theme, preserved six-cell stepped logo with terracotta node, left-edge sticky
+vertical index rail collapsing to a visible mobile strip (never display: none),
+custom scrollbar query placement, selection/drag guards, zero rounded elements
+with single-side borders, zero competitor names, and generated API markers.
 """
 
 from __future__ import annotations
@@ -22,6 +20,23 @@ CSS_PATH = DOCS / "assets" / "site.css"
 JS_PATH = DOCS / "assets" / "site.js"
 LOGO_PATH = DOCS / "assets" / "logo.svg"
 REPO = "https://github.com/moonbitstack/moonft"
+FORBIDDEN_PROSE = (
+    "scikit-learn",
+    "sklearn",
+    "skrub",
+    "optbinning",
+    "featuretools",
+    "feature-engine",
+    "verify_ft_ref",
+    "check_site",
+    "check_snippets",
+    "scheduled",
+    "timeZone",
+    "Intl.DateTimeFormat",
+    "lang-switch",
+    "zh-CN",
+    "中文",
+)
 
 
 def fail(errors: list[str], message: str) -> None:
@@ -29,7 +44,6 @@ def fail(errors: list[str], message: str) -> None:
 
 
 def strip_braced(text: str, header: str) -> tuple[str, str]:
-    """Split out one `header { ... }` block by matching braces."""
     start = text.find(header)
     if start == -1:
         return text, ""
@@ -49,7 +63,6 @@ def strip_braced(text: str, header: str) -> tuple[str, str]:
 
 
 def check_css(css: str, errors: list[str]) -> None:
-    dark_rule = "html[data-theme=\"dark\"]"
     flat = css.replace(" ", "")
     for needle, label in (
         ("@supports selector(::-webkit-scrollbar)", "webkit scrollbar block"),
@@ -58,7 +71,11 @@ def check_css(css: str, errors: list[str]) -> None:
         ("@media (prefers-reduced-motion:reduce)", "reduced-motion block"),
         ("user-select:none", "selection block"),
         ("::-webkit-scrollbar", "custom scrollbar selectors"),
-        (dark_rule, "dark theme selector"),
+        ('html[data-theme="dark"]', "dark theme selector"),
+        (".site-rail", "left-edge vertical index rail"),
+        ("#faf6ee", "rag cotton paper Day background"),
+        ("#12110e", "rag cotton paper Night background"),
+        ("#b1542f", "terracotta accent"),
     ):
         if needle.replace(" ", "") not in flat:
             fail(errors, f"site.css: missing {label} ({needle})")
@@ -73,17 +90,17 @@ def check_css(css: str, errors: list[str]) -> None:
             if prop in rest:
                 fail(errors, f"site.css: {prop} must appear only inside the fallback query")
 
+    if re.search(r"\.rail-nav\s*\{[^}]*display\s*:\s*none", css):
+        fail(errors, "site.css: .rail-nav must never be hidden with display: none")
+    if re.search(r"\.mainnav\s*\{[^}]*display\s*:\s*none", css):
+        fail(errors, "site.css: navigation must never be hidden with display: none")
+
     for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", css):
         selector, body = match.group(1).strip(), match.group(2)
-        if re.search(r"border-(left|top)\s*:", body) and re.search(
+        if re.search(r"border-(left|top|right|bottom)\s*:", body) and re.search(
             r"border-radius\s*:\s*(?!0(?:[;\s}]|$))", body
         ):
             fail(errors, f"site.css: single-side border with radius in `{selector}`")
-
-    if re.search(r"border-radius", css) and "border-left" in css:
-        # Allowed only when the radius is not on the same rule; the rule scan above
-        # already rejects the dangerous pairs, so this branch only records the fact.
-        pass
 
 
 def check_js(js: str, errors: list[str]) -> None:
@@ -95,6 +112,7 @@ def check_js(js: str, errors: list[str]) -> None:
         ("metaKey", "command-select interception"),
         ("preventDefault", "event interception"),
         ('"../engine/moonft.js"', "compiled engine import"),
+        ("apiSearch", "API search filter"),
     ):
         if needle not in js:
             fail(errors, f"site.js: missing {label}")
@@ -103,79 +121,76 @@ def check_js(js: str, errors: list[str]) -> None:
             fail(errors, f"site.js: unexpected persistence or clock reference `{forbidden}`")
 
 
-def check_page(path: Path, css: str, errors: list[str], package_count: int) -> None:
+def check_page(path: Path, errors: list[str], package_count: int) -> None:
     html = path.read_text(encoding="utf-8")
     name = path.relative_to(ROOT).as_posix()
     minified = re.sub(r"\s+", "", html)
 
-    required = (
-        ("<htmllang=\"en\">", "English language declaration"),
-        ("name=\"viewport\"", "viewport meta"),
+    for needle, label in (
+        ('<htmllang="en">', "English language declaration"),
+        ('name="viewport"', "viewport meta"),
         ("<title>", "title"),
-        ("name=\"description\"", "description meta"),
-        ("class=\"site-header\"", "site header"),
-        ("class=\"site-footer\"", "site footer"),
+        ('name="description"', "description meta"),
+        ('class="site-rail"', "left-edge sticky vertical index rail"),
+        ('class="site-footer"', "site footer"),
         ("assets/site.css", "shared stylesheet"),
         ("assets/site.js", "shared script"),
-        ("rel=\"icon\"", "favicon"),
+        ('rel="icon"', "favicon"),
         ("prefers-color-scheme", "system theme bootstrap"),
-        ("<html", "html element"),
-    )
-    for needle, label in required:
-        probe = needle.replace(" ", "")
-        if probe not in minified:
+        ("<!-- BEGIN GENERATED API -->", "generated API begin marker"),
+        ("<!-- END GENERATED API -->", "generated API end marker"),
+        ('id="apiSearch"', "API search input"),
+    ):
+        if needle.replace(" ", "") not in minified:
             fail(errors, f"{name}: missing {label}")
 
     head = html.split("</head>", 1)[0]
     body = html.split("<main", 1)[1] if "<main" in html else ""
-    header = html.split("<header", 1)[1].split("</header>", 1)[0] if "<header" in html else ""
-    footer = html.split("<footer", 1)[1].split("</footer>", 1)[0] if "<footer>" in html or "<footer " in html else ""
-    if REPO not in header:
-        fail(errors, f"{name}: header has no GitHub repository link")
+    rail = html.split("<aside", 1)[1].split("</aside>", 1)[0] if "<aside" in html else ""
+    footer = html.split("<footer", 1)[1].split("</footer>", 1)[0] if "<footer" in html else ""
+
+    if REPO not in rail:
+        fail(errors, f"{name}: rail has no GitHub repository link")
     if REPO not in footer:
         fail(errors, f"{name}: footer has no GitHub repository link")
+    for anchor in ("#specimen", "#overview", "#stages", "#quickstart", "#reference"):
+        if f'href="{anchor}"' not in rail:
+            fail(errors, f"{name}: rail missing anchor {anchor}")
+    for view in ("raw", "impute", "encode", "scale", "synth", "select"):
+        if f'data-view="{view}"' not in body:
+            fail(errors, f"{name}: specimen missing stage button `{view}`")
+
     favicon = re.search(r'<link[^>]+rel="icon"[^>]+href="([^"]+)"', head)
     if not favicon or not favicon.group(1).startswith("data:image/svg+xml,"):
         fail(errors, f"{name}: favicon is not an inline SVG data URI")
     elif "xmlns='" not in favicon.group(1):
         fail(errors, f"{name}: favicon data URI must carry xmlns with single quotes")
 
-    for forbidden in ("scheduled", "timeZone", "Intl.DateTimeFormat", "lang-switch", "zh-CN", "中文"):
+    for forbidden in FORBIDDEN_PROSE:
         if forbidden in html:
-            fail(errors, f"{name}: forbidden language or schedule residue `{forbidden}`")
+            fail(errors, f"{name}: forbidden term `{forbidden}`")
     if re.search(r"[一-龥]", html):
         fail(errors, f"{name}: contains CJK text on an English page")
 
-    # Local assets referenced by src/href must exist.
+    if f">{package_count}<" not in html or "packages" not in html:
+        fail(errors, f"{name}: package count does not match src ({package_count})")
+    if rail.count("<rect") < 6 or footer.count("<rect") < 6:
+        fail(errors, f"{name}: rail and footer marks must keep the six stepped cells")
+    if "moonft_specimen" in html:
+        fail(errors, f"{name}: demo data must live in the compiled engine, not the page")
+    if "opacity:0" in minified or "opacity: 0" in html:
+        fail(errors, f"{name}: must not hide sections with initial opacity: 0")
+    if "<h1" not in body:
+        fail(errors, f"{name}: no h1 in main content")
+    if html.count('<details class="api-pkg"') < package_count:
+        fail(errors, f"{name}: generated API accordion must include all {package_count} packages")
+
     for value in re.findall(r'(?:src|href)="([^"]+)"', html):
         if value.startswith(("http://", "https://", "mailto:", "#", "data:")):
             continue
         target = (path.parent / value.split("#", 1)[0]).resolve()
         if not target.exists():
             fail(errors, f"{name}: local reference `{value}` does not exist")
-
-    # Home page facts must track the source tree.
-    if path.name == "index.html":
-        if f">{package_count}<" not in html or "packages" not in html:
-            fail(errors, f"{name}: package count does not match src ({package_count})")
-        if "5" not in html or "stages" not in html:
-            fail(errors, f"{name}: stage count missing")
-        for asset in ("logo.svg", "site.css", "site.js"):
-            if not (DOCS / "assets" / asset).exists():
-                fail(errors, f"{name}: missing docs/assets/{asset}")
-        if "<svg" not in header or "viewBox" not in header:
-            fail(errors, f"{name}: header has no inline vector logo")
-        if header.count("<rect") < 6 or footer.count("<rect") < 6:
-            fail(errors, f"{name}: header and footer marks must keep the six stepped cells")
-        if "M10 41" in html:
-            fail(errors, f"{name}: retired ft monogram is still referenced")
-        if "moonft_specimen" in html:
-            fail(errors, f"{name}: demo data must live in the compiled engine, not the page")
-
-    if "<h1" not in body:
-        fail(errors, f"{name}: no h1 in main content")
-    if re.search(r"border-left\s*:\s*1px\s+solid[^;\"]*;\s*[^\"}]*border-radius", html):
-        fail(errors, f"{name}: inline single-side border with radius")
 
 
 def main() -> int:
@@ -186,6 +201,10 @@ def main() -> int:
     if errors:
         print("\n".join(errors))
         return 1
+
+    pages = sorted(DOCS.glob("*.html"))
+    if [p.name for p in pages] != ["index.html"]:
+        fail(errors, f"docs/ must be single-page index.html only, found {[p.name for p in pages]}")
 
     css = CSS_PATH.read_text(encoding="utf-8")
     js = JS_PATH.read_text(encoding="utf-8")
@@ -200,8 +219,6 @@ def main() -> int:
         fail(errors, "docs/assets/logo.svg must keep the six stepped cells")
     if "#b1542f" not in logo:
         fail(errors, "docs/assets/logo.svg must keep the terracotta node")
-    if "M10 41" in logo:
-        fail(errors, "docs/assets/logo.svg still carries the retired ft monogram")
 
     check_css(css, errors)
     check_js(js, errors)
@@ -211,14 +228,13 @@ def main() -> int:
         for p in (ROOT / "src").rglob("moon.pkg")
         if "examples" not in p.relative_to(ROOT / "src").parts
     ]
-    pages = sorted(DOCS.glob("*.html"))
     for page in pages:
-        check_page(page, css, errors, len(packages))
+        check_page(page, errors, len(packages))
 
     if errors:
         print("\n".join(f"check_site: {e}" for e in errors))
         return 1
-    print(f"check_site: ok ({len(pages)} page(s), broken hairlines, binary theme, English only)")
+    print(f"check_site: ok (single-page broadsheet, {len(packages)} packages, vertical rail, binary theme, English only)")
     return 0
 
 
