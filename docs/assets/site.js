@@ -120,7 +120,7 @@ function renderSpecimen() {
   if (!engine) {
     renderMessage(
       engineTried
-        ? "Live module not built in this preview · build src/examples/browser"
+        ? "Static preview (compile browser bundle for live execution)"
         : "Loading live specimen…",
       false,
     );

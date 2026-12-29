@@ -234,12 +234,16 @@ def render_package(pkg_name: str, rel_dir: str, tag: str, summary: str, idx: int
         else:
             kind = "type"
         items.append(render_item(name, sig, doc, kind))
+    alias_items: list[str] = []
     for name, sig, doc in secs["aliases"]:
         kind = "trait alias" if "{trait " in sig else "type alias"
-        items.append(render_item(name, sig, doc, kind))
+        alias_items.append(render_item(name, sig, doc, kind))
 
-    decl_count = len(items)
-    open_attr = " open" if idx == 2 else ""
+    decl_count = len(items) + len(alias_items)
+    open_attr = " open" if pkg_name == "moonbitstack/moonft/spec" else ""
+    body_parts = list(items)
+    if alias_items:
+        body_parts.append('<div class="api-alias-grid">\n' + "\n".join(alias_items) + "\n</div>")
     pkg_search = html.escape(f"{pkg_name} {tag} {summary}".lower(), quote=True)
     block = (
         f'<details class="api-pkg" data-pkg="{html.escape(pkg_name, quote=True)}" '
@@ -251,7 +255,7 @@ def render_package(pkg_name: str, rel_dir: str, tag: str, summary: str, idx: int
         f'<span class="api-pkg-count mono">{decl_count} decls</span>'
         f"</summary>"
         f'<div class="api-pkg-body">'
-        + "\n".join(items)
+        + "\n".join(body_parts)
         + "</div></details>"
     )
     return block, decl_count
