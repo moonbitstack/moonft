@@ -24,6 +24,8 @@ pub fn cyclical_pair(Double, Double) -> (Double, Double)
 
 pub fn date_features(Int32, Int32, Int32, Int32, Int32) -> Array[Double]
 
+pub fn db4_energy(ArrayView[Double], levels? : Int32) -> (Array[Double], Double)
+
 pub fn emit_aot_fn(String, String) -> String
 
 pub fn[T : @moonbitstack/moonml/spec.Transformer] fit_tabular(T, @dataset.TabularDataset) -> T raise @moonbitstack/moonml/spec.Refused
@@ -34,7 +36,11 @@ pub fn from_rows(Array[Array[Double]]) -> @moonvec.NDArray raise @moonbitstack/m
 
 pub fn haar_energy(ArrayView[Double]) -> (Double, Double)
 
+pub fn haar_packet_energy(ArrayView[Double], levels? : Int32) -> (Array[Double], Double)
+
 pub fn knn_impute(@moonvec.NDArray, k? : Int32) -> @moonvec.NDArray raise @moonbitstack/moonml/spec.Refused
+
+pub fn lead_lag(ArrayView[Double]) -> Array[Array[Double]] raise @moonbitstack/moonml/spec.Refused
 
 pub fn levy_area(ArrayView[Double], Int32, Int32, Int32) -> Double
 
@@ -48,6 +54,8 @@ pub fn opt_bin_monotone(ArrayView[Double], ArrayView[Int32], n_prebins? : Int32,
 
 pub fn path_signature_2(Array[Array[Double]]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
 
+pub fn path_signature_3(Array[Array[Double]]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
+
 pub fn roll_stats(ArrayView[Double], Int32) -> Array[Array[Double]] raise @moonbitstack/moonml/spec.Refused
 
 pub fn scorecard_points(Double, Double, base_score? : Double, base_odds? : Double, pdo? : Double, n_features? : Int32) -> Double
@@ -57,6 +65,10 @@ pub fn smote(@moonvec.NDArray, Array[Int32], minority_class? : Int32, n_syntheti
 pub fn spectral_features(ArrayView[Double]) -> (Double, Double)
 
 pub fn[T : @moonbitstack/moonml/spec.Transformer] stage(T) -> @moonbitstack/moonft/spec.Stage
+
+pub fn[T : @moonbitstack/moonml/spec.Transformer + @moonbitstack/moonml/spec.AotCompilable] stage_aot(T) -> @moonbitstack/moonft/spec.Stage
+
+pub fn time_augment(ArrayView[Double], Array[Array[Double]]) -> Array[Array[Double]] raise @moonbitstack/moonml/spec.Refused
 
 pub fn to_rows(@moonvec.NDArray) -> (Int32, Int32, Array[Array[Double]]) raise @moonbitstack/moonml/spec.Refused
 

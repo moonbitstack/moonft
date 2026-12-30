@@ -38,6 +38,8 @@ pub fn sorted_floats(Array[Double]) -> Array[Double]
 
 pub fn[T : @moonbitstack/moonml/spec.Transformer] stage(T) -> Stage
 
+pub fn[T : @moonbitstack/moonml/spec.Transformer + @moonbitstack/moonml/spec.AotCompilable] stage_aot(T) -> Stage
+
 pub fn to_rows(@moonvec.NDArray) -> (Int32, Int32, Array[Array[Double]]) raise @moonbitstack/moonml/spec.Refused
 
 pub fn tomek_links(@moonvec.NDArray, ArrayView[Int32]) -> Array[Int32] raise @moonbitstack/moonml/spec.Refused
@@ -77,7 +79,10 @@ pub struct FeatPipe {
 }
 pub fn FeatPipe::names_out(Self, Array[String]) -> Array[String]
 pub fn FeatPipe::new(matrix_stages? : Array[Stage], frame_stages? : Array[FrameStage], out_names? : Array[String]) -> Self
+pub fn FeatPipe::push_frame(Self, FrameStage) -> Self
+pub fn FeatPipe::push_matrix(Self, Stage) -> Self
 pub fn FeatPipe::to_mbt(Self, String) -> String
+pub fn FeatPipe::with_names(Self, Array[String]) -> Self
 pub impl @pipe.FrameTransform for FeatPipe
 pub impl @moonbitstack/moonml/spec.AotCompilable for FeatPipe
 pub impl @moonbitstack/moonml/spec.Transformer for FeatPipe

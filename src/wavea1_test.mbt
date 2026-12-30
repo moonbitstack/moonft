@@ -168,3 +168,81 @@ test "Wave A1: MathFeat, RelFeat, DateFeat, AggJoiner, Catch22, PathSignature, K
   let st = @moonft.StabilitySelect::new(n_boot=6, threshold=0.3).fit(xk, yk)
   assert_eq(st.probabilities().length(), 3)
 }
+
+///|
+test "F01: FeatPipe builder and stage_aot inline code emission" {
+  let cap = @moonft.ArbitraryOutlierCapper::new([0.0, 0.0], [10.0, 10.0])
+  let pipe = @moonft.FeatPipe::new()
+    .push_matrix(@moonft.stage_aot(cap))
+    .with_names(["a", "b"])
+  assert_eq(pipe.names_out(["x", "y"]), ["a", "b"])
+  let out = @moonft.to_rows(
+      @ml_spec.Transformer::transform(
+        pipe,
+        @moonft.from_rows([[-5.0, 20.0], [3.0, 7.0]]),
+      ),
+    ).2
+  assert_eq(out, [[0.0, 10.0], [3.0, 7.0]])
+  let code = @ml_spec.AotCompilable::emit_mbt_predict(pipe, "fe")
+  assert_true(code.contains("fe_s0"))
+  assert_true(code.contains("inlined=1"))
+  let empty_code = @moonft.FeatPipe::new().to_mbt("fe_empty")
+  assert_true(empty_code.contains("matrix_stages=0"))
+}
+
+///|
+test "F31: multi-level Haar/db4 wavelets, time_augment, lead_lag, path_signature_3" {
+  let sig = [1.0, 2.0, 1.0, 3.0, 2.0, 4.0, 3.0, 5.0]
+  let (h_ratios, h_ent) = @moonft.haar_packet_energy(sig[:], levels=3)
+  assert_eq(h_ratios.length(), 4)
+  let mut h_sum = 0.0
+  for r in h_ratios {
+    h_sum += r
+  }
+  assert_true((h_sum - 1.0).abs() < 1.0e-12 && h_ent >= 0.0)
+
+  let (d_ratios, d_ent) = @moonft.db4_energy(sig[:], levels=2)
+  assert_eq(d_ratios.length(), 3)
+  let mut d_sum = 0.0
+  for r in d_ratios {
+    d_sum += r
+  }
+  assert_true((d_sum - 1.0).abs() < 1.0e-12 && d_ent >= 0.0)
+  // Constant signal has zero db4 detail energy.
+  let (c_ratios, _) = @moonft.db4_energy(
+    [5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0][:],
+    levels=1,
+  )
+  assert_true(c_ratios[0].abs() < 1.0e-12)
+  assert_true((c_ratios[1] - 1.0).abs() < 1.0e-12)
+
+  // Time augmentation and mismatch guard
+  let aug = @moonft.time_augment([0.0, 1.5, 4.0][:], [[1.0], [2.0], [3.0]])
+  assert_eq(aug.length(), 3)
+  assert_eq(aug[1], [1.5, 2.0])
+  let bad_aug : Result[Array[Array[Double]], @ml_spec.Refused] = Ok(
+    @moonft.time_augment([0.0][:], [[1.0], [2.0]]),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad_aug is Err(_))
+
+  // Lead-Lag path length 2n - 1 and coordinates
+  let ll = @moonft.lead_lag([1.0, 3.0, 2.0][:])
+  assert_eq(ll, [[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [2.0, 3.0], [2.0, 2.0]])
+
+  // Order-3 signature width d + d^2 + d^3 and Chen's identity on 1D line
+  let s1d = @moonft.path_signature_3([[0.0], [1.0], [3.0]])
+  assert_eq(s1d.length(), 3)
+  assert_true((s1d[0] - 3.0).abs() < 1.0e-12)
+  assert_true((s1d[1] - 4.5).abs() < 1.0e-12)
+  assert_true((s1d[2] - 4.5).abs() < 1.0e-12) // 3^3 / 6 = 4.5
+
+  let s2d = @moonft.path_signature_3(ll)
+  assert_eq(s2d.length(), 2 + 4 + 8)
+  // Order-1 and order-2 prefixes match path_signature_2 exactly.
+  let s2d_prefix = @moonft.path_signature_2(ll)
+  for i = 0; i < s2d_prefix.length(); i = i + 1 {
+    assert_true((s2d[i] - s2d_prefix[i]).abs() < 1.0e-12)
+  }
+}

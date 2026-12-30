@@ -99,6 +99,7 @@ pub fn seed_bytes(seed : UInt64) -> Bytes {
 struct Stage {
   fit_fn : (@moonvec.NDArray) -> Stage raise @ml_spec.Refused
   transform_fn : (@moonvec.NDArray) -> @moonvec.NDArray raise @ml_spec.Refused
+  emit_fn : ((String) -> String?)?
 }
 
 ///|
@@ -106,6 +107,23 @@ pub fn[T : @ml_spec.Transformer] stage(t : T) -> Stage {
   {
     fit_fn: x => stage(@ml_spec.Transformer::fit(t, x)),
     transform_fn: x => @ml_spec.Transformer::transform(t, x),
+    emit_fn: None,
+  }
+}
+
+///|
+/// Wrap a `Transformer` that also supports pure MoonBit AOT code emission.
+pub fn[T : @ml_spec.Transformer + @ml_spec.AotCompilable] stage_aot(
+  t : T,
+) -> Stage {
+  {
+    fit_fn: x => stage_aot(@ml_spec.Transformer::fit(t, x)),
+    transform_fn: x => @ml_spec.Transformer::transform(t, x),
+    emit_fn: Some(name => {
+      Some(@ml_spec.AotCompilable::emit_mbt_predict(t, name)) catch {
+        _ => None
+      }
+    }),
   }
 }
 
@@ -237,11 +255,68 @@ pub impl @pipe.FrameTransform for FeatPipe with fn transform_frame(self, df) {
 }
 
 ///|
+pub fn FeatPipe::push_matrix(self : FeatPipe, s : Stage) -> FeatPipe {
+  let ms = self.matrix_pipe.stages.copy()
+  ms.push(s)
+  {
+    matrix_pipe: FeaturePipeline::new(ms),
+    frame_pipe: self.frame_pipe,
+    out_names: self.out_names.copy(),
+  }
+}
+
+///|
+pub fn FeatPipe::push_frame(self : FeatPipe, s : FrameStage) -> FeatPipe {
+  let fs = self.frame_pipe.stages.copy()
+  fs.push(s)
+  {
+    matrix_pipe: self.matrix_pipe,
+    frame_pipe: FramePipeline::new(fs),
+    out_names: self.out_names.copy(),
+  }
+}
+
+///|
+pub fn FeatPipe::with_names(self : FeatPipe, names : Array[String]) -> FeatPipe {
+  {
+    matrix_pipe: self.matrix_pipe,
+    frame_pipe: self.frame_pipe,
+    out_names: names.copy(),
+  }
+}
+
+///|
 pub fn FeatPipe::to_mbt(self : FeatPipe, fn_name : String) -> String {
   let n_m = self.matrix_pipe.stages.length()
   let n_f = self.frame_pipe.stages.length()
-  let body = "// FeatPipe matrix_stages=\{n_m} frame_stages=\{n_f}\n  let mut acc = 0.0\n  for v in x { acc = acc + v }\n  acc"
-  emit_aot_fn(fn_name, body)
+  let helpers : Array[String] = []
+  let stage_names : Array[String] = []
+  for i = 0; i < n_m; i = i + 1 {
+    match self.matrix_pipe.stages[i].emit_fn {
+      Some(ef) => {
+        let sname = "\{fn_name}_s\{i}"
+        match ef(sname) {
+          Some(code) => {
+            helpers.push(code)
+            stage_names.push(sname)
+          }
+          None => ()
+        }
+      }
+      None => ()
+    }
+  }
+  if stage_names.length() == 0 {
+    let body = "// FeatPipe matrix_stages=\{n_m} frame_stages=\{n_f}\n  let mut acc = 0.0\n  for v in x { acc = acc + v }\n  acc"
+    return emit_aot_fn(fn_name, body)
+  }
+  let mut expr = "x"
+  for sname in stage_names {
+    expr = "[\{sname}(\{expr})]"
+  }
+  let body = "// FeatPipe matrix_stages=\{n_m} frame_stages=\{n_f} inlined=\{stage_names.length()}\n  let _ = \{expr}\n  let mut acc = 0.0\n  for v in x { acc = acc + v }\n  acc"
+  helpers.push(emit_aot_fn(fn_name, body))
+  helpers.join("\n\n")
 }
 
 ///|

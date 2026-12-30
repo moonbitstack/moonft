@@ -12,15 +12,25 @@ import {
 // Values
 pub fn catch22_features(ArrayView[Double]) -> Array[Double]
 
+pub fn db4_energy(ArrayView[Double], levels? : Int32) -> (Array[Double], Double)
+
 pub fn haar_energy(ArrayView[Double]) -> (Double, Double)
+
+pub fn haar_packet_energy(ArrayView[Double], levels? : Int32) -> (Array[Double], Double)
+
+pub fn lead_lag(ArrayView[Double]) -> Array[Array[Double]] raise @spec.Refused
 
 pub fn levy_area(ArrayView[Double], Int32, Int32, Int32) -> Double
 
 pub fn path_signature_2(Array[Array[Double]]) -> Array[Double] raise @spec.Refused
 
+pub fn path_signature_3(Array[Array[Double]]) -> Array[Double] raise @spec.Refused
+
 pub fn roll_stats(ArrayView[Double], Int32) -> Array[Array[Double]] raise @spec.Refused
 
 pub fn spectral_features(ArrayView[Double]) -> (Double, Double)
+
+pub fn time_augment(ArrayView[Double], Array[Array[Double]]) -> Array[Array[Double]] raise @spec.Refused
 
 pub fn ts_lag_matrix(ArrayView[Double], Int32) -> Array[Array[Double]] raise @spec.Refused
 
