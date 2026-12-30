@@ -6,9 +6,6 @@ import {
   "moonbitlang/core/json",
   "moonbitstack/moonft",
   "moonbitstack/moonft/encode" @enc,
-  "moonbitstack/moonft/impute" @imp,
-  "moonbitstack/moonft/scale" @scl,
   "moonbitstack/moonft/select" @sel,
-  "moonbitstack/moonft/synth" @syn,
   "moonbitstack/moonml/spec" @ml_spec,
 }

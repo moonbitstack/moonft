@@ -27,18 +27,20 @@ fn main {
     ]) catch {
       _ => abort("txns frame failed")
     }
-    let es = @moonft.EntitySet::new()
-    es.add_entity(name="users", index_col="user_id", df=users)
-    es.add_entity(name="txns", index_col="txn_id", df=txns)
-    es.add_relationship(
-      parent="users",
-      parent_col="user_id",
-      child="txns",
-      child_col="uid",
+    let tables : Map[String, @col.DataFrame] = Map([
+      ("users", users),
+      ("txns", txns),
+    ])
+    let edge = @dataset.RelationEdge::new("users", "user_id", "txns", "uid")
+    let rel = @dataset.RelationalDataset::new(tables, [edge]) catch {
+      _ => abort("rel failed")
+    }
+    let dfs_res = @moonft.DeepFeatureSynthesis::new(max_depth=1).run(
+      rel,
+      target_table="users",
     )
-    let dfs_df = es.dfs(target_entity="users")
     println(
-      "01-tabular-pipeline OK: preds[0]=\{preds[0]}, dfs_cols=\{dfs_df.width()}",
+      "01-tabular-pipeline OK: preds[0]=\{preds[0]}, dfs_cols=\{dfs_res.frame().width()}",
     )
   } catch {
     _ => abort("example failed")

@@ -2,10 +2,130 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
-/// Correlation magnitude between two slices guarding against zero variance.
 fn abs_pearson(a : ArrayView[Double], b : ArrayView[Double]) -> Double {
   let r = @stat_hyp.pearson_r(a, b) catch { _ => return 0.0 }
   r.stat.abs()
+}
+
+///|
+fn mutual_info_1d(
+  xs : Array[Double],
+  ys : Array[Double],
+  bins : Int32,
+) -> Double {
+  let n = xs.length()
+  if n == 0 {
+    return 0.0
+  }
+  let mut xlo = xs[0]
+  let mut xhi = xs[0]
+  let mut ylo = ys[0]
+  let mut yhi = ys[0]
+  for i = 1; i < n; i = i + 1 {
+    if xs[i] < xlo {
+      xlo = xs[i]
+    }
+    if xs[i] > xhi {
+      xhi = xs[i]
+    }
+    if ys[i] < ylo {
+      ylo = ys[i]
+    }
+    if ys[i] > yhi {
+      yhi = ys[i]
+    }
+  }
+  let px = Array::make(bins, 0.0)
+  let py = Array::make(bins, 0.0)
+  let pxy = Array::make(bins * bins, 0.0)
+  let inv_n = 1.0 / n.to_double()
+  for i = 0; i < n; i = i + 1 {
+    let bx = bin_index(xs[i], xlo, xhi, bins)
+    let by = bin_index(ys[i], ylo, yhi, bins)
+    px[bx] += inv_n
+    py[by] += inv_n
+    pxy[bx * bins + by] += inv_n
+  }
+  let mut mi = 0.0
+  for bx = 0; bx < bins; bx = bx + 1 {
+    for by = 0; by < bins; by = by + 1 {
+      let j = pxy[bx * bins + by]
+      if j > 0.0 && px[bx] > 0.0 && py[by] > 0.0 {
+        mi += j * @math.ln(j / (px[bx] * py[by]))
+      }
+    }
+  }
+  mi
+}
+
+///|
+/// Selects top-`k` features ranked by discretised mutual information `I(X_j; Y)`.
+pub struct MutualInfoSelector {
+  k : Int32
+  bins : Int32
+  scores : Array[Double]
+  keep : Array[Int32]
+}
+
+///|
+pub fn MutualInfoSelector::new(
+  k~ : Int32 = 5,
+  bins~ : Int32 = 5,
+) -> MutualInfoSelector {
+  { k, bins, scores: [], keep: [], }
+}
+
+///|
+pub fn MutualInfoSelector::scores(self : MutualInfoSelector) -> Array[Double] {
+  self.scores.copy()
+}
+
+///|
+pub fn MutualInfoSelector::selected(self : MutualInfoSelector) -> Array[Int32] {
+  self.keep.copy()
+}
+
+///|
+pub fn MutualInfoSelector::fit(
+  self : MutualInfoSelector,
+  x : @moonvec.NDArray,
+  y : Array[Double],
+) -> MutualInfoSelector raise @ml_spec.Refused {
+  let (n, m, rows) = @spec.to_rows(x)
+  let ranked : Array[(Double, Int32)] = []
+  let scores : Array[Double] = []
+  for j = 0; j < m; j = j + 1 {
+    let s = mutual_info_1d(extract_col(rows, n, j), y, self.bins)
+    scores.push(s)
+    ranked.push((s, j))
+  }
+  ranked.sort_by((a, b) => {
+    if a.0 > b.0 {
+      -1
+    } else if a.0 < b.0 {
+      1
+    } else {
+      a.1 - b.1
+    }
+  })
+  let kk = if self.k < m { self.k } else { m }
+  let keep = Array::makei(kk, i => ranked[i].1)
+  keep.sort()
+  { k: self.k, bins: self.bins, scores, keep, }
+}
+
+///|
+pub fn MutualInfoSelector::transform(
+  self : MutualInfoSelector,
+  x : @moonvec.NDArray,
+) -> @moonvec.NDArray raise @ml_spec.Refused {
+  @spec.from_rows(select_columns(@spec.to_rows(x).2, self.keep))
+}
+
+///|
+pub(all) enum MrmrMode {
+  Mid
+  Fcq
 }
 
 ///|
@@ -14,13 +134,14 @@ pub fn mrmr_select(
   x : @moonvec.NDArray,
   y : ArrayView[Double],
   k : Int32,
+  mode~ : MrmrMode = Mid,
 ) -> Array[Int32] raise @ml_spec.Refused {
   let (n, m, rows) = @spec.to_rows(x)
   if n != y.length() || m == 0 || k < 1 {
     raise @ml_spec.Shape("mrmr_select: invalid shapes")
   }
   let eff_k = if k < m { k } else { m }
-  let cols = Array::makei(m, j => Array::makei(n, i => rows[i][j]))
+  let cols = Array::makei(m, j => extract_col(rows, n, j))
   let rel = Array::makei(m, j => abs_pearson(cols[j][:], y))
   let chosen = Array::make(m, false)
   let out : Array[Int32] = []
@@ -40,7 +161,10 @@ pub fn mrmr_select(
         }
         s / step.to_double()
       }
-      let score = rel[j] - red
+      let score = match mode {
+        Mid => rel[j] - red
+        Fcq => rel[j] / (red + 1.0e-6)
+      }
       if score > best_score {
         best_score = score
         best_j = j
@@ -55,33 +179,85 @@ pub fn mrmr_select(
 }
 
 ///|
-/// Target-permutation null-importance z-ratios filtering spurious high-variance columns.
-pub fn null_imp_select(
+/// Stateful `mRMR` feature selector supporting `Mid` and `Fcq` modes.
+pub struct MrmrFilter {
+  k : Int32
+  mode : MrmrMode
+  keep : Array[Int32]
+}
+
+///|
+pub fn MrmrFilter::new(k~ : Int32 = 5, mode~ : MrmrMode = Mid) -> MrmrFilter {
+  { k, mode, keep: [], }
+}
+
+///|
+pub fn MrmrFilter::fit(
+  self : MrmrFilter,
   x : @moonvec.NDArray,
   y : ArrayView[Double],
-  n_perms~ : Int32 = 16,
-  seed~ : UInt64 = 42UL,
-) -> Array[Int32] raise @ml_spec.Refused {
+) -> MrmrFilter raise @ml_spec.Refused {
+  {
+    k: self.k,
+    mode: self.mode,
+    keep: mrmr_select(x, y, self.k, mode=self.mode),
+  }
+}
+
+///|
+pub fn MrmrFilter::selected(self : MrmrFilter) -> Array[Int32] {
+  self.keep.copy()
+}
+
+///|
+pub fn MrmrFilter::transform(
+  self : MrmrFilter,
+  x : @moonvec.NDArray,
+) -> @moonvec.NDArray raise @ml_spec.Refused {
+  @spec.from_rows(select_columns(@spec.to_rows(x).2, self.keep))
+}
+
+///|
+/// Drops redundant features whose pairwise Pearson correlation exceeds `threshold`.
+pub struct CorrelationFilter {
+  threshold : Double
+  keep : Array[Int32]
+  fitted : Bool
+}
+
+///|
+pub fn CorrelationFilter::new(threshold~ : Double = 0.95) -> CorrelationFilter {
+  { threshold, keep: [], fitted: false, }
+}
+
+///|
+pub impl @ml_spec.Transformer for CorrelationFilter with fn fit(self, x) {
   let (n, m, rows) = @spec.to_rows(x)
-  if n != y.length() || n < 3 || n_perms < 2 {
-    raise @ml_spec.Shape("null_imp_select: invalid shapes")
-  }
-  let cols = Array::makei(m, j => Array::makei(n, i => rows[i][j]))
-  let real_s = Array::makei(m, j => abs_pearson(cols[j][:], y))
-  let rng = @moonrand.seeded(@spec.seed_bytes(seed))
-  let kept : Array[Int32] = []
+  let cols = Array::makei(m, j => extract_col(rows, n, j))
+  let keep : Array[Int32] = []
   for j = 0; j < m; j = j + 1 {
-    let null_s : Array[Double] = []
-    for _p = 0; _p < n_perms; _p = _p + 1 {
-      let yp = y.to_owned()
-      @moonrand.shuffle(rng, yp)
-      null_s.push(abs_pearson(cols[j][:], yp[:]))
+    let mut redundant = false
+    for prev in keep {
+      let r = @moonstat.correlation(cols[j][:], cols[prev][:]) catch {
+        _ => 0.0
+      }
+      if r.abs() > self.threshold {
+        redundant = true
+        break
+      }
     }
-    null_s.sort()
-    let p95 = null_s[((null_s.length() - 1).to_double() * 0.95).to_int()]
-    if real_s[j] > p95 {
-      kept.push(j)
+    if !redundant {
+      keep.push(j)
     }
   }
-  kept
+  { threshold: self.threshold, keep, fitted: true, }
+}
+
+///|
+pub impl @ml_spec.Transformer for CorrelationFilter with fn transform(self, x) {
+  if !self.fitted {
+    raise @ml_spec.NotFitted("CorrelationFilter is not fitted")
+  }
+  let (_, _, rows) = @spec.to_rows(x)
+  @spec.from_rows(select_columns(rows, self.keep))
 }

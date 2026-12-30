@@ -1,7 +1,10 @@
 import {
+  "moonbitlang/core/debug",
   "moonbitstack/moondata/col",
   "moonbitstack/moondata/dataset",
   "moonbitstack/moondata/pipe",
+  "moonbitstack/moonknob",
+  "moonbitstack/moonml/preprocess" @ml_prep,
   "moonbitstack/moonml/spec" @ml_spec,
   "moonbitstack/moonvec",
 }

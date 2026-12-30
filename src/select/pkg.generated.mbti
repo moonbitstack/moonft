@@ -10,7 +10,7 @@ import {
 }
 
 // Values
-pub fn mrmr_select(@moonvec.NDArray, ArrayView[Double], Int32) -> Array[Int32] raise @spec.Refused
+pub fn mrmr_select(@moonvec.NDArray, ArrayView[Double], Int32, mode? : MrmrMode) -> Array[Int32] raise @spec.Refused
 
 pub fn null_imp_select(@moonvec.NDArray, ArrayView[Double], n_perms? : Int32, seed? : UInt64) -> Array[Int32] raise @spec.Refused
 
@@ -95,6 +95,20 @@ pub fn DropHighPsiFeatures::selected(Self) -> Array[Int32]
 pub fn DropHighPsiFeatures::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
 pub impl @pipe.FrameTransform for DropHighPsiFeatures
 
+pub struct KnockoffFilter {
+  q : Double
+  offset : Int32
+  seed : UInt64
+  stats : Array[Double]
+  threshold : Double
+  keep : Array[Int32]
+}
+pub fn KnockoffFilter::fit(Self, @moonvec.NDArray, ArrayView[Double]) -> Self raise @spec.Refused
+pub fn KnockoffFilter::new(q? : Double, offset? : Int32, seed? : UInt64) -> Self raise @spec.Refused
+pub fn KnockoffFilter::selected(Self) -> Array[Int32]
+pub fn KnockoffFilter::statistics(Self) -> Array[Double]
+pub fn KnockoffFilter::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+
 pub struct L1Selector {
   alpha : Double
   max_iter : Int32
@@ -104,6 +118,21 @@ pub fn L1Selector::fit(Self, @moonvec.NDArray, Array[Double]) -> Self raise @spe
 pub fn L1Selector::new(alpha? : Double, max_iter? : Int32) -> Self
 pub fn L1Selector::selected(Self) -> Array[Int32]
 pub fn L1Selector::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+
+pub struct MrmrFilter {
+  k : Int32
+  mode : MrmrMode
+  keep : Array[Int32]
+}
+pub fn MrmrFilter::fit(Self, @moonvec.NDArray, ArrayView[Double]) -> Self raise @spec.Refused
+pub fn MrmrFilter::new(k? : Int32, mode? : MrmrMode) -> Self
+pub fn MrmrFilter::selected(Self) -> Array[Int32]
+pub fn MrmrFilter::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+
+pub(all) enum MrmrMode {
+  Mid
+  Fcq
+}
 
 pub struct MutualInfoSelector {
   k : Int32
@@ -117,6 +146,15 @@ pub fn MutualInfoSelector::scores(Self) -> Array[Double]
 pub fn MutualInfoSelector::selected(Self) -> Array[Int32]
 pub fn MutualInfoSelector::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
 
+pub struct NullImp {
+  n_perms : Int32
+  seed : UInt64
+  keep : Array[Int32]
+}
+pub fn NullImp::fit(Self, @moonvec.NDArray, ArrayView[Double]) -> Self raise @spec.Refused
+pub fn NullImp::new(n_perms? : Int32, seed? : UInt64) -> Self
+pub fn NullImp::selected(Self) -> Array[Int32]
+
 pub struct RfeSelector {
   n_features_to_select : Int32
   keep : Array[Int32]
@@ -125,6 +163,15 @@ pub fn RfeSelector::fit(Self, @moonvec.NDArray, Array[Double]) -> Self raise @sp
 pub fn RfeSelector::new(n_features_to_select? : Int32) -> Self
 pub fn RfeSelector::selected(Self) -> Array[Int32]
 pub fn RfeSelector::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
+
+pub struct SinglePerfFilter {
+  min_r2 : Double
+  scores : Array[Double]
+  keep : Array[Int32]
+}
+pub fn SinglePerfFilter::fit(Self, @moonvec.NDArray, ArrayView[Double]) -> Self raise @spec.Refused
+pub fn SinglePerfFilter::new(min_r2? : Double) -> Self
+pub fn SinglePerfFilter::selected(Self) -> Array[Int32]
 
 pub struct SmartCorrelatedSelection {
   threshold : Double
@@ -135,15 +182,18 @@ pub fn SmartCorrelatedSelection::new(threshold? : Double) -> Self
 pub fn SmartCorrelatedSelection::selected(Self) -> Array[Int32]
 pub impl @spec.Transformer for SmartCorrelatedSelection
 
-pub struct VarianceThreshold {
+pub struct StabilitySelect {
+  n_boot : Int32
   threshold : Double
+  alpha : Double
+  seed : UInt64
+  probs : Array[Double]
   keep : Array[Int32]
-  variances : Array[Double]
-  fitted : Bool
 }
-pub fn VarianceThreshold::new(threshold? : Double) -> Self
-pub fn VarianceThreshold::variances(Self) -> Array[Double]
-pub impl @spec.Transformer for VarianceThreshold
+pub fn StabilitySelect::fit(Self, @moonvec.NDArray, Array[Double]) -> Self raise @spec.Refused
+pub fn StabilitySelect::new(n_boot? : Int32, threshold? : Double, alpha? : Double, seed? : UInt64) -> Self
+pub fn StabilitySelect::probabilities(Self) -> Array[Double]
+pub fn StabilitySelect::selected(Self) -> Array[Int32]
 
 // Type aliases
 

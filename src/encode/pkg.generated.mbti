@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub fn opt_bin_mip(ArrayView[Double], ArrayView[Int32], n_prebins? : Int32, mode? : MonotoneMode, min_bin_pct? : Double) -> OptBinResult raise @moonbitstack/moonml/spec.Refused
+
 pub fn opt_bin_monotone(ArrayView[Double], ArrayView[Int32], n_prebins? : Int32, increasing? : Bool) -> OptBinResult raise @moonbitstack/moonml/spec.Refused
 
 pub fn scorecard_points(Double, Double, base_score? : Double, base_odds? : Double, pdo? : Double, n_features? : Int32) -> Double
@@ -37,6 +39,22 @@ pub fn CrossFoldTargetEncoder::transform(Self, Array[String]) -> Array[Double] r
 pub impl @pipe.FrameTransform for CrossFoldTargetEncoder
 pub impl @moonbitstack/moonml/spec.AotCompilable for CrossFoldTargetEncoder
 
+pub struct CsiMonitor {
+  base_shares : Array[Double]
+  bin_points : Array[Double]
+}
+pub fn CsiMonitor::evaluate(Self, ArrayView[Double]) -> (Double, Array[Double]) raise @moonbitstack/moonml/spec.Refused
+pub fn CsiMonitor::new(Array[Double], Array[Double]) -> Self raise @moonbitstack/moonml/spec.Refused
+
+pub struct DiffEnc {
+  categories : Array[String]
+  index_map : Map[String, Int32]
+  fitted : Bool
+}
+pub fn DiffEnc::fit(Self, Array[String]) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn DiffEnc::new() -> Self
+pub fn DiffEnc::transform(Self, Array[String]) -> Array[Array[Double]] raise @moonbitstack/moonml/spec.Refused
+
 pub struct FreqEnc {
   normalize : Bool
   counts : Map[String, Double]
@@ -45,10 +63,25 @@ pub struct FreqEnc {
 pub fn FreqEnc::fit(ArrayView[String], normalize? : Bool) -> Self
 pub fn FreqEnc::transform(Self, ArrayView[String]) -> Array[Double]
 
+pub struct GapEnc {
+  n_components : Int32
+  n_gram : Int32
+  vocab : Map[String, Int32]
+  vocab_terms : Array[String]
+  topics : Array[Array[Double]]
+  topic_names : Array[String]
+  fitted : Bool
+}
+pub fn GapEnc::fit(Self, ArrayView[String], n_iter? : Int32) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn GapEnc::new(n_components? : Int32, n_gram? : Int32) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn GapEnc::topic_names(Self) -> Array[String]
+pub fn GapEnc::transform(Self, ArrayView[String]) -> Array[Array[Double]] raise @moonbitstack/moonml/spec.Refused
+
 pub struct HashingEncoder {
   n_components : Int32
+  double_hash : Bool
 }
-pub fn HashingEncoder::new(n_components? : Int32) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn HashingEncoder::new(n_components? : Int32, double_hash? : Bool) -> Self raise @moonbitstack/moonml/spec.Refused
 pub fn HashingEncoder::transform_strings(Self, Array[String]) -> Array[Array[Double]]
 pub impl @moonbitstack/moonml/spec.Transformer for HashingEncoder
 
@@ -91,19 +124,27 @@ pub fn MEstimateEncoder::fit(Self, Array[String], Array[Double]) -> Self raise @
 pub fn MEstimateEncoder::new(m? : Double) -> Self
 pub fn MEstimateEncoder::transform(Self, Array[String]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
 
-pub struct OneHotEncoder {
-  drop_first : Bool
-  handle_unknown_ignore : Bool
-  categories : Array[Array[Double]]
-  df_categories : Map[String, Array[String]]
-  df_cols : Array[String]
-  fitted : Bool
+pub struct MinHashEnc {
+  n_components : Int32
+  n_gram : Int32
 }
-pub fn OneHotEncoder::categories(Self) -> Array[Array[Double]]
-pub fn OneHotEncoder::new(drop_first? : Bool, handle_unknown_ignore? : Bool) -> Self
-pub impl @pipe.FrameTransform for OneHotEncoder
-pub impl @moonbitstack/moonft/spec.FrameTransformer for OneHotEncoder
-pub impl @moonbitstack/moonml/spec.Transformer for OneHotEncoder
+pub fn MinHashEnc::new(n_components? : Int32, n_gram? : Int32) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn MinHashEnc::transform(Self, ArrayView[String]) -> Array[Array[Double]]
+
+pub(all) enum MonotoneMode {
+  Asc
+  Desc
+  Peak
+  Valley
+}
+
+pub struct OptBin2d {
+  x_edges : Array[Double]
+  y_edges : Array[Double]
+  event_rates : Array[Array[Double]]
+  woes : Array[Array[Double]]
+}
+pub fn OptBin2d::fit(ArrayView[Double], ArrayView[Double], ArrayView[Int32], n_bins? : Int32) -> Self raise @moonbitstack/moonml/spec.Refused
 
 pub(all) struct OptBinResult {
   edges : Array[Double]
@@ -123,13 +164,6 @@ pub fn OrderedTargetEncoder::fit_transform_ordered(Self, Array[String], Array[Do
 pub fn OrderedTargetEncoder::new(smoothing? : Double) -> Self
 pub fn OrderedTargetEncoder::transform(Self, Array[String]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
 
-pub struct OrdinalEncoder {
-  categories : Array[Array[Double]]
-  fitted : Bool
-}
-pub fn OrdinalEncoder::new() -> Self
-pub impl @moonbitstack/moonml/spec.Transformer for OrdinalEncoder
-
 pub struct RareLabelEncoder {
   tol : Double
   max_categories : Int32
@@ -142,6 +176,16 @@ pub fn RareLabelEncoder::new(tol? : Double, max_categories? : Int32, replace_wit
 pub impl @pipe.FrameTransform for RareLabelEncoder
 pub impl @moonbitstack/moonft/spec.FrameTransformer for RareLabelEncoder
 
+pub struct Scorecard {
+  base_score : Double
+  base_odds : Double
+  pdo : Double
+  coefs : Array[Double]
+}
+pub fn Scorecard::new(Array[Double], base_score? : Double, base_odds? : Double, pdo? : Double) -> Self
+pub fn Scorecard::score(Self, ArrayView[Double]) -> Double
+pub impl @moonbitstack/moonml/spec.AotCompilable for Scorecard
+
 pub struct SimEnc {
   prototypes : Array[String]
   proto_grams : Array[Map[String, Bool]]
@@ -149,6 +193,28 @@ pub struct SimEnc {
 }
 pub fn SimEnc::fit(ArrayView[String], n_gram? : Int32) -> Self
 pub fn SimEnc::transform(Self, ArrayView[String]) -> Array[Array[Double]]
+
+pub struct SumEnc {
+  categories : Array[String]
+  index_map : Map[String, Int32]
+  fitted : Bool
+}
+pub fn SumEnc::fit(Self, Array[String]) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn SumEnc::new() -> Self
+pub fn SumEnc::transform(Self, Array[String]) -> Array[Array[Double]] raise @moonbitstack/moonml/spec.Refused
+
+pub struct TableVec {
+  high_card_threshold : Int32
+  n_gap : Int32
+  num_cols : Array[String]
+  freq_cols : Array[(String, FreqEnc)]
+  gap_cols : Array[(String, GapEnc)]
+  fitted : Bool
+}
+pub fn TableVec::fit_df(Self, @col.DataFrame) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn TableVec::new(high_card_threshold? : Int32, n_gap? : Int32) -> Self
+pub fn TableVec::transform_df(Self, @col.DataFrame) -> @col.DataFrame raise @moonbitstack/moonml/spec.Refused
+pub impl @pipe.FrameTransform for TableVec
 
 pub struct TargetEncoder {
   smoothing : Double
@@ -177,6 +243,13 @@ pub fn WoeEncoder::new(reg? : Double) -> Self
 pub fn WoeEncoder::transform(Self, Array[String]) -> Array[Double]
 pub fn WoeEncoder::woe_table(Self) -> Map[String, Double]
 pub impl @moonbitstack/moonml/spec.AotCompilable for WoeEncoder
+
+pub struct WoeSpline {
+  knots : Array[Double]
+  values : Array[Double]
+}
+pub fn WoeSpline::eval(Self, Double) -> Double
+pub fn WoeSpline::from_optbin(OptBinResult, Double, Double) -> Self
 
 // Type aliases
 

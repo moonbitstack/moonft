@@ -6,5 +6,7 @@ import {
   "moonbitstack/moonft/spec",
   "moonbitstack/moonml/preprocess" @ml_prep,
   "moonbitstack/moonml/spec" @ml_spec,
+  "moonbitstack/moonopt/mip" @opt_mip,
+  "moonbitstack/moonopt/spec" @opt_spec,
   "moonbitstack/moonrand",
 }

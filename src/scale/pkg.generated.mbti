@@ -4,7 +4,6 @@ package "moonbitstack/moonft/scale"
 import {
   "moonbitstack/moondata/col",
   "moonbitstack/moondata/pipe",
-  "moonbitstack/moonml/spec",
   "moonbitstack/moonvec",
 }
 
@@ -19,25 +18,25 @@ pub fn date_features(Int32, Int32, Int32, Int32, Int32) -> Array[Double]
 pub struct ArbitraryDiscretizer {
   edges : Array[Array[Double]]
 }
-pub fn ArbitraryDiscretizer::new(Array[Array[Double]]) -> Self raise @spec.Refused
-pub impl @spec.AotCompilable for ArbitraryDiscretizer
-pub impl @spec.Transformer for ArbitraryDiscretizer
-
-pub(all) enum BinStrategy {
-  Uniform
-  Quantile
-  KMeans
-}
+pub fn ArbitraryDiscretizer::new(Array[Array[Double]]) -> Self raise @moonbitstack/moonml/spec.Refused
+pub impl @moonbitstack/moonml/spec.AotCompilable for ArbitraryDiscretizer
+pub impl @moonbitstack/moonml/spec.Transformer for ArbitraryDiscretizer
 
 pub struct CyclicalFeatures {
   periods : Array[Double]
   cols : Array[String]
 }
 pub fn CyclicalFeatures::feature_names_out(Self, Array[String]) -> Array[String]
-pub fn CyclicalFeatures::new(Array[Double], cols? : Array[String]) -> Self raise @spec.Refused
+pub fn CyclicalFeatures::new(Array[Double], cols? : Array[String]) -> Self raise @moonbitstack/moonml/spec.Refused
 pub impl @pipe.FrameTransform for CyclicalFeatures
-pub impl @spec.AotCompilable for CyclicalFeatures
-pub impl @spec.Transformer for CyclicalFeatures
+pub impl @moonbitstack/moonml/spec.AotCompilable for CyclicalFeatures
+pub impl @moonbitstack/moonml/spec.Transformer for CyclicalFeatures
+
+pub struct DateFeat {
+  ref_days : Int32
+}
+pub fn DateFeat::extract_ymd(Self, Int32, Int32, Int32) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
+pub fn DateFeat::new(ref_year? : Int32, ref_month? : Int32, ref_day? : Int32) -> Self raise @moonbitstack/moonml/spec.Refused
 
 pub struct DecisionTreeDiscretizer {
   max_bins : Int32
@@ -50,80 +49,44 @@ pub struct DecisionTreeDiscretizer {
 pub fn DecisionTreeDiscretizer::bin_edges(Self) -> Array[Array[Double]]
 pub fn DecisionTreeDiscretizer::bin_means(Self) -> Array[Array[Double]]
 pub fn DecisionTreeDiscretizer::feature_names_out(Self, Array[String]) -> Array[String]
-pub fn DecisionTreeDiscretizer::fit_supervised(Self, @moonvec.NDArray, Array[Double]) -> Self raise @spec.Refused
-pub fn DecisionTreeDiscretizer::new(max_bins? : Int32, min_samples_leaf? : Int32, monotone? : Bool) -> Self raise @spec.Refused
-pub fn DecisionTreeDiscretizer::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @spec.Refused
-pub impl @spec.AotCompilable for DecisionTreeDiscretizer
+pub fn DecisionTreeDiscretizer::fit_supervised(Self, @moonvec.NDArray, Array[Double]) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn DecisionTreeDiscretizer::new(max_bins? : Int32, min_samples_leaf? : Int32, monotone? : Bool) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn DecisionTreeDiscretizer::transform(Self, @moonvec.NDArray) -> @moonvec.NDArray raise @moonbitstack/moonml/spec.Refused
+pub impl @moonbitstack/moonml/spec.AotCompilable for DecisionTreeDiscretizer
 
-pub struct KBinsDiscretizer {
-  n_bins : Int32
-  strategy : BinStrategy
-  edges : Array[Array[Double]]
+pub struct MathFeat {
+  cols : Array[String]
+  ops : Array[MathOp]
+  n_input : Int32
   fitted : Bool
 }
-pub fn KBinsDiscretizer::bin_edges(Self) -> Array[Array[Double]]
-pub fn KBinsDiscretizer::new(n_bins? : Int32, strategy? : BinStrategy) -> Self raise @spec.Refused
-pub impl @spec.Transformer for KBinsDiscretizer
+pub fn MathFeat::feature_names_out(Self, Array[String]) -> Array[String]
+pub fn MathFeat::new(cols? : Array[String], ops? : Array[MathOp]) -> Self
+pub impl @pipe.FrameTransform for MathFeat
+pub impl @moonbitstack/moonml/spec.AotCompilable for MathFeat
+pub impl @moonbitstack/moonml/spec.Transformer for MathFeat
 
-pub struct MinMaxScaler {
-  feature_min : Double
-  feature_max : Double
-  data_min : Array[Double]
-  data_range : Array[Double]
+pub(all) enum MathOp {
+  Sum
+  Prod
+  Mean
+  Std
+  Min
+  Max
+}
+
+pub struct RelFeat {
+  group_col : String
+  target_cols : Array[String]
+  group_mean : Map[String, Map[String, Double]]
+  group_std : Map[String, Map[String, Double]]
+  global_mean : Map[String, Double]
+  global_std : Map[String, Double]
   fitted : Bool
 }
-pub fn MinMaxScaler::new(feature_min? : Double, feature_max? : Double) -> Self
-pub impl @spec.Transformer for MinMaxScaler
-
-pub(all) enum PowerMethod {
-  YeoJohnson
-  BoxCox
-}
-
-pub struct PowerTransformer {
-  method_ : PowerMethod
-  standardize : Bool
-  lambdas : Array[Double]
-  means : Array[Double]
-  scales : Array[Double]
-  fitted : Bool
-}
-pub fn PowerTransformer::lambdas(Self) -> Array[Double]
-pub fn PowerTransformer::new(method_? : PowerMethod, standardize? : Bool) -> Self
-pub impl @spec.Transformer for PowerTransformer
-
-pub(all) enum QuantileOutput {
-  Uniform
-  Normal
-}
-
-pub struct QuantileTransformer {
-  n_quantiles : Int32
-  output_distribution : QuantileOutput
-  quantiles : Array[Array[Double]]
-  refs : Array[Double]
-  fitted : Bool
-}
-pub fn QuantileTransformer::new(n_quantiles? : Int32, output_distribution? : QuantileOutput) -> Self
-pub impl @spec.Transformer for QuantileTransformer
-
-pub struct RobustScaler {
-  medians : Array[Double]
-  iqrs : Array[Double]
-  fitted : Bool
-}
-pub fn RobustScaler::new() -> Self
-pub impl @spec.Transformer for RobustScaler
-
-pub struct StandardScaler {
-  with_mean : Bool
-  with_std : Bool
-  means : Array[Double]
-  scales : Array[Double]
-  fitted : Bool
-}
-pub fn StandardScaler::new(with_mean? : Bool, with_std? : Bool) -> Self
-pub impl @spec.Transformer for StandardScaler
+pub fn RelFeat::new(group_col~ : String) -> Self
+pub impl @pipe.FrameTransform for RelFeat
+pub impl @moonbitstack/moonft/spec.FrameTransformer for RelFeat
 
 // Type aliases
 

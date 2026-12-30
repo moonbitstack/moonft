@@ -1,488 +1,319 @@
 ///|
-pub(all) enum ImputeStrategy {
-  Mean
-  Median
-  MostFrequent
-  Constant(Double)
-}
-
-///|
-/// Univariate imputer replacing `NaN` values per column (`Mean`, `Median`, `MostFrequent`, `Constant`).
-pub struct SimpleImputer {
-  strategy : ImputeStrategy
-  statistics : Array[Double]
+/// Group-conditional imputer filling missing values using per-group mean, median, or constant.
+pub struct GroupImputer {
+  group_col : String
+  strategy : @ml_prep.ImputeStrategy
+  target_cols : Array[String]
+  group_stats : Map[String, Map[String, Double]]
+  global_stats : Map[String, Double]
   fitted : Bool
 }
 
 ///|
-pub fn SimpleImputer::new(strategy~ : ImputeStrategy = Mean) -> SimpleImputer {
-  { strategy, statistics: [], fitted: false, }
+pub fn GroupImputer::new(
+  group_col~ : String,
+  strategy~ : @ml_prep.ImputeStrategy = Mean,
+) -> GroupImputer {
+  {
+    group_col,
+    strategy,
+    target_cols: [],
+    group_stats: Map([]),
+    global_stats: Map([]),
+    fitted: false,
+  }
 }
 
 ///|
-pub fn SimpleImputer::statistics(self : SimpleImputer) -> Array[Double] {
-  self.statistics.copy()
-}
-
-///|
-fn most_frequent(vals : Array[Double]) -> Double {
+fn compute_stat(
+  vals : Array[Double],
+  strategy : @ml_prep.ImputeStrategy,
+) -> Double {
   if vals.length() == 0 {
     return 0.0
   }
-  let counts : Map[String, (Double, Int32)] = Map([])
-  for v in vals {
-    let k = "\{v}"
-    match counts.get(k) {
-      Some((val, c)) => counts[k] = (val, c + 1)
-      None => counts[k] = (v, 1)
+  match strategy {
+    Constant(c) => c
+    Mean => {
+      let mut s = 0.0
+      for v in vals {
+        s = s + v
+      }
+      s / vals.length().to_double()
     }
+    Median => @spec.median_sorted(@spec.sorted_floats(vals))
   }
-  let mut best_v = vals[0]
-  let mut best_c = -1
-  for _, entry in counts {
-    if entry.1 > best_c {
-      best_c = entry.1
-      best_v = entry.0
-    }
-  }
-  best_v
 }
 
 ///|
-pub impl @ml_spec.Transformer for SimpleImputer with fn fit(self, x) {
-  let (n, m, rows) = @spec.to_rows(x)
-  let stats : Array[Double] = []
-  for j = 0; j < m; j = j + 1 {
-    let valid : Array[Double] = []
-    for i = 0; i < n; i = i + 1 {
-      let v = rows[i][j]
-      if !v.is_nan() {
-        valid.push(v)
+pub impl @spec.FrameTransformer for GroupImputer with fn fit_df(self, df, cols) {
+  let gcol = df.column(self.group_col) catch {
+    e => raise @ml_spec.Data(e.message())
+  }
+  let gstats : Map[String, Map[String, Double]] = Map([])
+  let glob : Map[String, Double] = Map([])
+  for cname in cols {
+    let s = df.column(cname) catch { e => raise @ml_spec.Data(e.message()) }
+    let all_vals : Array[Double] = []
+    let by_grp : Map[String, Array[Double]] = Map([])
+    for r = 0; r < df.height(); r = r + 1 {
+      let g = gcol.get(r).to_display()
+      match s.get(r).as_f64() {
+        Some(v) if !v.is_nan() => {
+          all_vals.push(v)
+          match by_grp.get(g) {
+            Some(arr) => arr.push(v)
+            None => by_grp[g] = [v]
+          }
+        }
+        _ => ()
       }
     }
-    let fill = match self.strategy {
-      Mean =>
-        if valid.length() == 0 {
-          0.0
-        } else {
-          let mut s = 0.0
-          for v in valid {
-            s = s + v
-          }
-          s / valid.length().to_double()
-        }
-      Median => @spec.median_sorted(@spec.sorted_floats(valid))
-      MostFrequent => most_frequent(valid)
-      Constant(c) => c
+    glob[cname] = compute_stat(all_vals, self.strategy)
+    let per_g : Map[String, Double] = Map([])
+    for kv in by_grp {
+      per_g[kv.0] = compute_stat(kv.1, self.strategy)
     }
-    stats.push(fill)
+    gstats[cname] = per_g
   }
-  { strategy: self.strategy, statistics: stats, fitted: true, }
+  {
+    group_col: self.group_col,
+    strategy: self.strategy,
+    target_cols: cols.copy(),
+    group_stats: gstats,
+    global_stats: glob,
+    fitted: true,
+  }
 }
 
 ///|
-pub impl @ml_spec.Transformer for SimpleImputer with fn transform(self, x) {
+pub impl @spec.FrameTransformer for GroupImputer with fn transform_df(self, df) {
   if !self.fitted {
-    raise @ml_spec.NotFitted("SimpleImputer is not fitted")
+    raise @ml_spec.NotFitted("GroupImputer is not fitted")
   }
-  let (n, m, rows) = @spec.to_rows(x)
-  if m != self.statistics.length() {
-    raise @ml_spec.Shape("SimpleImputer column count mismatch")
+  let gcol = df.column(self.group_col) catch {
+    e => raise @ml_spec.Data(e.message())
   }
-  for i = 0; i < n; i = i + 1 {
-    for j = 0; j < m; j = j + 1 {
-      if rows[i][j].is_nan() {
-        rows[i][j] = self.statistics[j]
-      }
-    }
-  }
-  @spec.from_rows(rows)
-}
-
-///|
-pub fn SimpleImputer::fill_df(
-  self : SimpleImputer,
-  df : @col.DataFrame,
-  cols : Array[String],
-) -> @col.DataFrame raise @ml_spec.Refused {
   let mut out = df
-  for idx = 0; idx < cols.length(); idx = idx + 1 {
-    let cname = cols[idx]
-    let series = out.column(cname) catch {
-      _ => raise @ml_spec.Data("missing column \{cname}")
-    }
+  for cname in self.target_cols {
+    let s = df.column(cname) catch { e => raise @ml_spec.Data(e.message()) }
+    let per_g = self.group_stats.get(cname).unwrap_or(Map([]))
+    let gdef = self.global_stats.get(cname).unwrap_or(0.0)
     let vals : Array[Double] = []
-    let valid : Array[Double] = []
-    for r = 0; r < series.len(); r = r + 1 {
-      match series.get(r).as_f64() {
-        Some(v) => {
-          vals.push(v)
-          if !v.is_nan() {
-            valid.push(v)
-          }
+    for r = 0; r < df.height(); r = r + 1 {
+      match s.get(r).as_f64() {
+        Some(v) if !v.is_nan() => vals.push(v)
+        _ => {
+          let g = gcol.get(r).to_display()
+          vals.push(per_g.get(g).unwrap_or(gdef))
         }
-        None => vals.push(0.0 / 0.0)
       }
     }
-    let fill = match self.strategy {
-      Mean =>
-        if valid.length() == 0 {
-          0.0
-        } else {
-          let mut s = 0.0
-          for v in valid {
-            s = s + v
-          }
-          s / valid.length().to_double()
-        }
-      Median => @spec.median_sorted(@spec.sorted_floats(valid))
-      MostFrequent => most_frequent(valid)
-      Constant(c) => c
-    }
-    let filled : Array[Double] = []
-    for v in vals {
-      filled.push(if v.is_nan() { fill } else { v })
-    }
-    out = out.with_column(@col.Series::from_f64(cname, filled)) catch {
-      _ => raise @ml_spec.Data("failed to update column \{cname}")
+    out = out.with_column(@col.Series::from_f64(cname, vals)) catch {
+      e => raise @ml_spec.Data(e.message())
     }
   }
   out
 }
 
 ///|
-pub(all) enum KnnWeights {
-  Uniform
-  Distance
-}
-
-///|
-/// Multivariate k-nearest-neighbour imputer using nan-aware Euclidean distances.
-pub struct KnnImputer {
-  n_neighbors : Int32
-  weights : KnnWeights
-  train_rows : Array[Array[Double]]
-  fitted : Bool
-}
-
-///|
-pub fn KnnImputer::new(
-  n_neighbors~ : Int32 = 5,
-  weights~ : KnnWeights = Uniform,
-) -> KnnImputer raise @ml_spec.Refused {
-  if n_neighbors <= 0 {
-    raise @ml_spec.Param("n_neighbors must be positive")
-  }
-  { n_neighbors, weights, train_rows: [], fitted: false, }
-}
-
-///|
-fn nan_euclidean(a : Array[Double], b : Array[Double]) -> Double {
-  let m = a.length()
-  let mut present = 0
-  let mut sq = 0.0
-  for j = 0; j < m; j = j + 1 {
-    if !a[j].is_nan() && !b[j].is_nan() {
-      let d = a[j] - b[j]
-      sq = sq + d * d
-      present = present + 1
-    }
-  }
-  if present == 0 {
-    return 1.0e30
-  }
-  Double::sqrt(sq * m.to_double() / present.to_double())
-}
-
-///|
-pub impl @ml_spec.Transformer for KnnImputer with fn fit(self, x) {
-  let (_, _, rows) = @spec.to_rows(x)
-  {
-    n_neighbors: self.n_neighbors,
-    weights: self.weights,
-    train_rows: rows,
-    fitted: true,
+pub impl @pipe.FrameTransform for GroupImputer with fn transform_frame(self, df) {
+  @spec.FrameTransformer::transform_df(self, df) catch {
+    e => raise @col.Broken(e.message())
   }
 }
 
 ///|
-pub impl @ml_spec.Transformer for KnnImputer with fn transform(self, x) {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("KnnImputer is not fitted")
-  }
-  let (n, m, rows) = @spec.to_rows(x)
-  let out : Array[Array[Double]] = []
-  for i = 0; i < n; i = i + 1 {
-    let row = rows[i].copy()
-    for j = 0; j < m; j = j + 1 {
-      if row[j].is_nan() {
-        let cands : Array[(Double, Double)] = []
-        for tr in self.train_rows {
-          if !tr[j].is_nan() {
-            cands.push((nan_euclidean(rows[i], tr), tr[j]))
+pub(all) enum TimeSeriesFillMode {
+  ForwardFill
+  BackwardFill
+  LinearInterp
+}
+
+///|
+/// Sequential time-series imputer (`ForwardFill`, `BackwardFill`, `LinearInterp`) with optional `max_gap`.
+pub struct TimeSeriesImputer {
+  mode : TimeSeriesFillMode
+  cols : Array[String]
+  max_gap : Int32?
+}
+
+///|
+pub fn TimeSeriesImputer::new(
+  mode~ : TimeSeriesFillMode = ForwardFill,
+  cols~ : Array[String] = [],
+  max_gap? : Int32,
+) -> TimeSeriesImputer {
+  { mode, cols: cols.copy(), max_gap, }
+}
+
+///|
+fn fill_series_1d(
+  vals : Array[Double],
+  mode : TimeSeriesFillMode,
+  max_gap : Int32?,
+) -> Array[Double] {
+  let n = vals.length()
+  let out = vals.copy()
+  match mode {
+    ForwardFill => {
+      let mut last = 0.0
+      let mut seen = false
+      let mut gap = 0
+      for i = 0; i < n; i = i + 1 {
+        if out[i].is_nan() {
+          gap = gap + 1
+          let ok = match max_gap {
+            Some(mg) => gap <= mg
+            None => true
           }
+          if seen && ok {
+            out[i] = last
+          }
+        } else {
+          last = out[i]
+          seen = true
+          gap = 0
         }
-        cands.sort_by(fn(a, b) {
-          if a.0 < b.0 {
-            -1
-          } else if a.0 > b.0 {
-            1
+      }
+      if max_gap is None {
+        let mut next_val = 0.0
+        let mut has_next = false
+        for i = n - 1; i >= 0; i = i - 1 {
+          if out[i].is_nan() {
+            out[i] = if has_next { next_val } else { 0.0 }
           } else {
-            0
-          }
-        })
-        let k = if self.n_neighbors < cands.length() {
-          self.n_neighbors
-        } else {
-          cands.length()
-        }
-        if k == 0 {
-          row[j] = 0.0
-        } else {
-          match self.weights {
-            Uniform => {
-              let mut s = 0.0
-              for t = 0; t < k; t = t + 1 {
-                s = s + cands[t].1
-              }
-              row[j] = s / k.to_double()
-            }
-            Distance => {
-              let mut wsum = 0.0
-              let mut vsum = 0.0
-              let mut exact_sum = 0.0
-              let mut exact_cnt = 0
-              for t = 0; t < k; t = t + 1 {
-                if cands[t].0 == 0.0 {
-                  exact_sum = exact_sum + cands[t].1
-                  exact_cnt = exact_cnt + 1
-                } else {
-                  let w = 1.0 / cands[t].0
-                  wsum = wsum + w
-                  vsum = vsum + w * cands[t].1
-                }
-              }
-              row[j] = if exact_cnt > 0 {
-                exact_sum / exact_cnt.to_double()
-              } else {
-                vsum / wsum
-              }
-            }
+            next_val = out[i]
+            has_next = true
           }
         }
       }
     }
-    out.push(row)
+    BackwardFill => {
+      let mut next_val = 0.0
+      let mut has_next = false
+      let mut gap = 0
+      for i = n - 1; i >= 0; i = i - 1 {
+        if out[i].is_nan() {
+          gap = gap + 1
+          let ok = match max_gap {
+            Some(mg) => gap <= mg
+            None => true
+          }
+          if has_next && ok {
+            out[i] = next_val
+          }
+        } else {
+          next_val = out[i]
+          has_next = true
+          gap = 0
+        }
+      }
+      if max_gap is None {
+        let mut last = 0.0
+        let mut seen = false
+        for i = 0; i < n; i = i + 1 {
+          if out[i].is_nan() {
+            out[i] = if seen { last } else { 0.0 }
+          } else {
+            last = out[i]
+            seen = true
+          }
+        }
+      }
+    }
+    LinearInterp => {
+      let mut i = 0
+      while i < n {
+        if !out[i].is_nan() {
+          i = i + 1
+          continue
+        }
+        let left = i - 1
+        let mut right = i
+        while right < n && out[right].is_nan() {
+          right = right + 1
+        }
+        let gap_len = right - i
+        let ok = match max_gap {
+          Some(mg) => gap_len <= mg
+          None => true
+        }
+        if ok {
+          if left >= 0 && right < n {
+            let span = (right - left).to_double()
+            for k = i; k < right; k = k + 1 {
+              let t = (k - left).to_double() / span
+              out[k] = out[left] * (1.0 - t) + out[right] * t
+            }
+          } else if left >= 0 {
+            for k = i; k < right; k = k + 1 {
+              out[k] = out[left]
+            }
+          } else if right < n {
+            for k = i; k < right; k = k + 1 {
+              out[k] = out[right]
+            }
+          } else if max_gap is None {
+            for k = i; k < right; k = k + 1 {
+              out[k] = 0.0
+            }
+          }
+        }
+        i = right
+      }
+    }
+  }
+  out
+}
+
+///|
+pub impl @ml_spec.Transformer for TimeSeriesImputer with fn fit(self, _x) {
+  self
+}
+
+///|
+pub impl @ml_spec.Transformer for TimeSeriesImputer with fn transform(self, x) {
+  let (n, m, rows) = @spec.to_rows(x)
+  let out : Array[Array[Double]] = Array::makei(n, _ => Array::make(m, 0.0))
+  for j = 0; j < m; j = j + 1 {
+    let col : Array[Double] = Array::makei(n, i => rows[i][j])
+    let filled = fill_series_1d(col, self.mode, self.max_gap)
+    for i = 0; i < n; i = i + 1 {
+      out[i][j] = filled[i]
+    }
   }
   @spec.from_rows(out)
 }
 
 ///|
-/// MICE-style iterative chained ridge imputer.
-pub struct IterativeImputer {
-  max_iter : Int32
-  alpha : Double
-  means : Array[Double]
-  weights : Array[Array[Double]]
-  fitted : Bool
-}
-
-///|
-pub fn IterativeImputer::new(
-  max_iter~ : Int32 = 10,
-  alpha~ : Double = 1.0e-2,
-) -> IterativeImputer {
-  { max_iter, alpha, means: [], weights: [], fitted: false, }
-}
-
-///|
-fn solve_ridge_col(
-  rows : Array[Array[Double]],
-  target_col : Int32,
-  obs_idx : Array[Int32],
-  alpha : Double,
-) -> Array[Double] {
-  let m = rows[0].length()
-  let d = m // m - 1 features + 1 bias
-  let xtx = Array::make(d * d, 0.0)
-  let xty = Array::make(d, 0.0)
-  for r in obs_idx {
-    let feat : Array[Double] = []
-    for c = 0; c < m; c = c + 1 {
-      if c != target_col {
-        feat.push(rows[r][c])
-      }
-    }
-    feat.push(1.0)
-    let y = rows[r][target_col]
-    for a = 0; a < d; a = a + 1 {
-      xty[a] = xty[a] + feat[a] * y
-      for b = 0; b < d; b = b + 1 {
-        xtx[a * d + b] = xtx[a * d + b] + feat[a] * feat[b]
-      }
-    }
+pub impl @pipe.FrameTransform for TimeSeriesImputer with fn transform_frame(
+  self,
+  df,
+) {
+  let target_cols = if self.cols.length() > 0 {
+    self.cols
+  } else {
+    df.column_names()
   }
-  for a = 0; a < d - 1; a = a + 1 {
-    xtx[a * d + a] = xtx[a * d + a] + alpha
-  }
-  // Gaussian elimination with partial pivoting
-  let aug = Array::make(d * (d + 1), 0.0)
-  for a = 0; a < d; a = a + 1 {
-    for b = 0; b < d; b = b + 1 {
-      aug[a * (d + 1) + b] = xtx[a * d + b]
-    }
-    aug[a * (d + 1) + d] = xty[a]
-  }
-  for col = 0; col < d; col = col + 1 {
-    let mut piv = col
-    let mut best = aug[col * (d + 1) + col].abs()
-    for row = col + 1; row < d; row = row + 1 {
-      let v = aug[row * (d + 1) + col].abs()
-      if v > best {
-        best = v
-        piv = row
-      }
-    }
-    if piv != col {
-      for b = col; b <= d; b = b + 1 {
-        let tmp = aug[col * (d + 1) + b]
-        aug[col * (d + 1) + b] = aug[piv * (d + 1) + b]
-        aug[piv * (d + 1) + b] = tmp
-      }
-    }
-    let diag = aug[col * (d + 1) + col]
-    if diag.abs() < 1.0e-12 {
-      continue
-    }
-    for row = col + 1; row < d; row = row + 1 {
-      let factor = aug[row * (d + 1) + col] / diag
-      for b = col; b <= d; b = b + 1 {
-        aug[row * (d + 1) + b] = aug[row * (d + 1) + b] -
-          factor * aug[col * (d + 1) + b]
-      }
-    }
-  }
-  let w = Array::make(d, 0.0)
-  let mut i = d - 1
-  while i >= 0 {
-    let mut s = aug[i * (d + 1) + d]
-    for j = i + 1; j < d; j = j + 1 {
-      s = s - aug[i * (d + 1) + j] * w[j]
-    }
-    let diag = aug[i * (d + 1) + i]
-    w[i] = if diag.abs() < 1.0e-12 { 0.0 } else { s / diag }
-    i = i - 1
-  }
-  w
-}
-
-///|
-pub impl @ml_spec.Transformer for IterativeImputer with fn fit(self, x) {
-  let sim = @ml_spec.Transformer::fit(SimpleImputer::new(), x)
-  let cur = @spec.to_rows(@ml_spec.Transformer::transform(sim, x)).2
-  let (_, m, orig) = @spec.to_rows(x)
-  let n = orig.length()
-  let mut w_all : Array[Array[Double]] = []
-  for _iter = 0; _iter < self.max_iter; _iter = _iter + 1 {
-    w_all = []
-    for c = 0; c < m; c = c + 1 {
-      let obs : Array[Int32] = []
-      let mis : Array[Int32] = []
-      for r = 0; r < n; r = r + 1 {
-        if orig[r][c].is_nan() {
-          mis.push(r)
-        } else {
-          obs.push(r)
+  let mut out = df
+  for cname in target_cols {
+    let s = df.column(cname)
+    let raw : Array[Double] = []
+    let mut is_num = false
+    for r = 0; r < s.len(); r = r + 1 {
+      match s.get(r).as_f64() {
+        Some(v) => {
+          raw.push(v)
+          is_num = true
         }
-      }
-      let w = if obs.length() > 0 {
-        solve_ridge_col(cur, c, obs, self.alpha)
-      } else {
-        Array::make(m, 0.0)
-      }
-      for r in mis {
-        let mut pred = w[m - 1]
-        let mut k = 0
-        for col = 0; col < m; col = col + 1 {
-          if col != c {
-            pred = pred + w[k] * cur[r][col]
-            k = k + 1
-          }
-        }
-        cur[r][c] = pred
-      }
-      w_all.push(w)
-    }
-  }
-  {
-    max_iter: self.max_iter,
-    alpha: self.alpha,
-    means: sim.statistics(),
-    weights: w_all,
-    fitted: true,
-  }
-}
-
-///|
-pub impl @ml_spec.Transformer for IterativeImputer with fn transform(self, x) {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("IterativeImputer is not fitted")
-  }
-  let (n, m, orig) = @spec.to_rows(x)
-  let cur : Array[Array[Double]] = []
-  for r = 0; r < n; r = r + 1 {
-    let row = orig[r].copy()
-    for c = 0; c < m; c = c + 1 {
-      if row[c].is_nan() {
-        row[c] = self.means[c]
+        None => raw.push(0.0 / 0.0)
       }
     }
-    cur.push(row)
-  }
-  for _iter = 0; _iter < self.max_iter; _iter = _iter + 1 {
-    for c = 0; c < m; c = c + 1 {
-      let w = self.weights[c]
-      for r = 0; r < n; r = r + 1 {
-        if orig[r][c].is_nan() {
-          let mut pred = w[m - 1]
-          let mut k = 0
-          for col = 0; col < m; col = col + 1 {
-            if col != c {
-              pred = pred + w[k] * cur[r][col]
-              k = k + 1
-            }
-          }
-          cur[r][c] = pred
-        }
-      }
+    if is_num {
+      let filled = fill_series_1d(raw, self.mode, self.max_gap)
+      out = out.with_column(@col.Series::from_f64(cname, filled))
     }
   }
-  @spec.from_rows(cur)
-}
-
-///|
-/// Binary missingness indicator (`1.0` for `NaN`, `0.0` otherwise).
-pub struct MissingIndicator {
-  _unit : Unit
-}
-
-///|
-pub fn MissingIndicator::new() -> MissingIndicator {
-  { _unit: (), }
-}
-
-///|
-pub impl @ml_spec.Transformer for MissingIndicator with fn fit(self, _x) {
-  self
-}
-
-///|
-pub impl @ml_spec.Transformer for MissingIndicator with fn transform(_self, x) {
-  let (n, m, rows) = @spec.to_rows(x)
-  for i = 0; i < n; i = i + 1 {
-    for j = 0; j < m; j = j + 1 {
-      rows[i][j] = if rows[i][j].is_nan() { 1.0 } else { 0.0 }
-    }
-  }
-  @spec.from_rows(rows)
+  out
 }

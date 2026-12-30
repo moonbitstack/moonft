@@ -39,7 +39,102 @@ pub fn FreqEnc::transform(
 }
 
 ///|
-/// Extract character trigram set from a string for typo-tolerant similarity encoding.
+/// Signed double-hash feature-hashing encoder projecting arbitrary categories into `n_components` columns.
+pub struct HashingEncoder {
+  n_components : Int32
+  double_hash : Bool
+}
+
+///|
+pub fn HashingEncoder::new(
+  n_components~ : Int32 = 8,
+  double_hash~ : Bool = true,
+) -> HashingEncoder raise @ml_spec.Refused {
+  if n_components <= 0 {
+    raise @ml_spec.Param("n_components must be positive")
+  }
+  { n_components, double_hash, }
+}
+
+///|
+fn fnv1a_hash(s : String, seed~ : UInt64 = 14695981039346656037UL) -> UInt64 {
+  let mut h = seed
+  for ch in s {
+    h = h ^ ch.to_int().to_int64().reinterpret_as_uint64()
+    h = h * 1099511628211UL
+  }
+  h
+}
+
+///|
+fn hash_bucket_sign(
+  s : String,
+  n_components : Int32,
+  double_hash : Bool,
+) -> (Int32, Double) {
+  let nc = n_components.to_int64().reinterpret_as_uint64()
+  let h1 = fnv1a_hash(s)
+  let bucket = (h1 % nc).to_int()
+  let sign = if double_hash {
+    let h2 = fnv1a_hash(s, seed=0x9E3779B97F4A7C15UL)
+    if (h2 & 1UL) == 0UL {
+      1.0
+    } else {
+      -1.0
+    }
+  } else if ((h1 >> 63) & 1UL) == 0UL {
+    1.0
+  } else {
+    -1.0
+  }
+  (bucket, sign)
+}
+
+///|
+pub fn HashingEncoder::transform_strings(
+  self : HashingEncoder,
+  cats : Array[String],
+) -> Array[Array[Double]] {
+  let out : Array[Array[Double]] = []
+  for c in cats {
+    let row = Array::make(self.n_components, 0.0)
+    let (bucket, sign) = hash_bucket_sign(
+      c,
+      self.n_components,
+      self.double_hash,
+    )
+    row[bucket] = sign
+    out.push(row)
+  }
+  out
+}
+
+///|
+pub impl @ml_spec.Transformer for HashingEncoder with fn fit(self, _x) {
+  self
+}
+
+///|
+pub impl @ml_spec.Transformer for HashingEncoder with fn transform(self, x) {
+  let (n, m, rows) = @spec.to_rows(x)
+  let out : Array[Array[Double]] = []
+  for i = 0; i < n; i = i + 1 {
+    let row = Array::make(self.n_components, 0.0)
+    for j = 0; j < m; j = j + 1 {
+      let (bucket, sign) = hash_bucket_sign(
+        "\{j}:\{rows[i][j]}",
+        self.n_components,
+        self.double_hash,
+      )
+      row[bucket] = row[bucket] + sign
+    }
+    out.push(row)
+  }
+  @spec.from_rows(out)
+}
+
+///|
+/// Extract character n-gram set from a string for typo-tolerant similarity encoding.
 fn char_ngrams(s : String, n : Int32) -> Map[String, Bool] {
   let chars = s.to_array()
   let out : Map[String, Bool] = Map([])
@@ -58,7 +153,6 @@ fn char_ngrams(s : String, n : Int32) -> Map[String, Bool] {
 }
 
 ///|
-/// Jaccard similarity between two character n-gram sets.
 fn ngram_jaccard(a : Map[String, Bool], b : Map[String, Bool]) -> Double {
   let mut inter = 0
   let mut union_ = b.length()
@@ -77,7 +171,7 @@ fn ngram_jaccard(a : Map[String, Bool], b : Map[String, Bool]) -> Double {
 }
 
 ///|
-/// Prototype similarity encoder (`skrub` `SimilarityEncoder`) handling dirty/typo category strings.
+/// Prototype similarity encoder handling dirty/typo category strings.
 pub struct SimEnc {
   prototypes : Array[String]
   proto_grams : Array[Map[String, Bool]]
@@ -85,7 +179,6 @@ pub struct SimEnc {
 }
 
 ///|
-/// Fit a `SimEnc` using unique observed strings as prototypes.
 pub fn SimEnc::fit(cats : ArrayView[String], n_gram~ : Int32 = 3) -> SimEnc {
   let seen : Map[String, Bool] = Map([])
   let prototypes : Array[String] = []
@@ -101,7 +194,6 @@ pub fn SimEnc::fit(cats : ArrayView[String], n_gram~ : Int32 = 3) -> SimEnc {
 }
 
 ///|
-/// Transform each string into its similarity vector against fitted prototypes.
 pub fn SimEnc::transform(
   self : SimEnc,
   cats : ArrayView[String],
@@ -115,108 +207,106 @@ pub fn SimEnc::transform(
 }
 
 ///|
-/// Monotonic optimal WOE bin result (`optbinning` style).
-pub(all) struct OptBinResult {
-  edges : Array[Double]
-  event_rates : Array[Double]
-  woes : Array[Double]
-  iv : Double
+/// Groups infrequent categories below `tol` frequency (or beyond `max_categories`) into `replace_with`.
+pub struct RareLabelEncoder {
+  tol : Double
+  max_categories : Int32
+  replace_with : String
+  kept : Map[String, Map[String, Bool]]
+  cols : Array[String]
+  fitted : Bool
 }
 
 ///|
-/// Fit a strictly monotone WOE optimal binning via PAVA adjacent-violator merging.
-pub fn opt_bin_monotone(
-  xs : ArrayView[Double],
-  ys : ArrayView[Int32],
-  n_prebins~ : Int32 = 5,
-  increasing~ : Bool = true,
-) -> OptBinResult raise @ml_spec.Refused {
-  let n = xs.length()
-  if n == 0 || ys.length() != n || n_prebins < 2 {
-    raise @ml_spec.Param("opt_bin_monotone: invalid inputs")
-  }
-  let pairs : Array[(Double, Int32)] = Array::makei(n, i => (xs[i], ys[i]))
-  pairs.sort_by((a, b) => a.0.compare(b.0))
-  let mut tot_pos = 0.0
-  let mut tot_neg = 0.0
-  for p in pairs {
-    if p.1 == 1 {
-      tot_pos += 1.0
+pub fn RareLabelEncoder::new(
+  tol~ : Double = 0.05,
+  max_categories~ : Int32 = 100,
+  replace_with~ : String = "Rare",
+) -> RareLabelEncoder {
+  { tol, max_categories, replace_with, kept: Map([]), cols: [], fitted: false, }
+}
+
+///|
+pub impl @spec.FrameTransformer for RareLabelEncoder with fn fit_df(
+  self,
+  df,
+  cols,
+) {
+  let kept : Map[String, Map[String, Bool]] = Map([])
+  let n = df.height().to_double()
+  for cname in cols {
+    let s = df.column(cname) catch { e => raise @ml_spec.Data(e.message()) }
+    let cnts : Map[String, Int32] = Map([])
+    for r = 0; r < s.len(); r = r + 1 {
+      let k = s.get(r).to_display()
+      cnts[k] = cnts.get(k).unwrap_or(0) + 1
+    }
+    let ranked : Array[(Int32, String)] = []
+    for kv in cnts {
+      if kv.1.to_double() / n >= self.tol {
+        ranked.push((kv.1, kv.0))
+      }
+    }
+    ranked.sort_by(fn(a, b) {
+      if a.0 > b.0 {
+        -1
+      } else if a.0 < b.0 {
+        1
+      } else {
+        a.1.compare(b.1)
+      }
+    })
+    let allow : Map[String, Bool] = Map([])
+    let limit = if ranked.length() < self.max_categories {
+      ranked.length()
     } else {
-      tot_neg += 1.0
+      self.max_categories
     }
+    for i = 0; i < limit; i = i + 1 {
+      allow[ranked[i].1] = true
+    }
+    kept[cname] = allow
   }
-  let bin_pos : Array[Double] = []
-  let bin_neg : Array[Double] = []
-  let bin_max : Array[Double] = []
-  let k = if n_prebins < n { n_prebins } else { n }
-  for b = 0; b < k; b = b + 1 {
-    let lo = b * n / k
-    let hi = (b + 1) * n / k
-    let mut bp = 0.0
-    let mut bn = 0.0
-    for i = lo; i < hi; i = i + 1 {
-      if pairs[i].1 == 1 {
-        bp += 1.0
-      } else {
-        bn += 1.0
-      }
-    }
-    bin_pos.push(bp)
-    bin_neg.push(bn)
-    bin_max.push(pairs[hi - 1].0)
-    // Merge adjacent violators to guarantee strict monotonicity.
-    while bin_pos.length() >= 2 {
-      let m = bin_pos.length()
-      let r0 = bin_pos[m - 2] / (bin_pos[m - 2] + bin_neg[m - 2]).max(1.0)
-      let r1 = bin_pos[m - 1] / (bin_pos[m - 1] + bin_neg[m - 1]).max(1.0)
-      let bad = if increasing { r0 > r1 } else { r0 < r1 }
-      if bad {
-        let p_last = bin_pos.pop().unwrap()
-        let n_last = bin_neg.pop().unwrap()
-        let mx_last = bin_max.pop().unwrap()
-        bin_pos[m - 2] += p_last
-        bin_neg[m - 2] += n_last
-        bin_max[m - 2] = mx_last
-      } else {
-        break
-      }
-    }
+  {
+    tol: self.tol,
+    max_categories: self.max_categories,
+    replace_with: self.replace_with,
+    kept,
+    cols: cols.copy(),
+    fitted: true,
   }
-  let edges : Array[Double] = []
-  let event_rates : Array[Double] = []
-  let woes : Array[Double] = []
-  let mut iv = 0.0
-  let eps = 0.5
-  let tp = (tot_pos + eps * bin_pos.length().to_double()).max(1.0)
-  let tn = (tot_neg + eps * bin_neg.length().to_double()).max(1.0)
-  for b = 0; b < bin_pos.length(); b = b + 1 {
-    if b + 1 < bin_pos.length() {
-      edges.push(bin_max[b])
-    }
-    let cnt = (bin_pos[b] + bin_neg[b]).max(1.0)
-    event_rates.push(bin_pos[b] / cnt)
-    let dp = (bin_pos[b] + eps) / tp
-    let dn = (bin_neg[b] + eps) / tn
-    let w = @math.ln(dp / dn)
-    woes.push(w)
-    iv += (dp - dn) * w
-  }
-  { edges, event_rates, woes, iv, }
 }
 
 ///|
-/// Convert a feature log-odds / WOE score into a standard PDO credit scorecard integer point delta.
-pub fn scorecard_points(
-  woe : Double,
-  coef : Double,
-  base_score~ : Double = 600.0,
-  base_odds~ : Double = 50.0,
-  pdo~ : Double = 20.0,
-  n_features~ : Int32 = 1,
-) -> Double {
-  let factor = pdo / @math.ln(2.0)
-  let offset = base_score - factor * @math.ln(base_odds)
-  let share = if n_features > 0 { n_features.to_double() } else { 1.0 }
-  offset / share - factor * coef * woe
+pub impl @spec.FrameTransformer for RareLabelEncoder with fn transform_df(
+  self,
+  df,
+) {
+  if !self.fitted {
+    raise @ml_spec.NotFitted("RareLabelEncoder is not fitted")
+  }
+  let mut out = df
+  for cname in self.cols {
+    let s = df.column(cname) catch { e => raise @ml_spec.Data(e.message()) }
+    let allow = self.kept.get(cname).unwrap_or(Map([]))
+    let vals : Array[String] = []
+    for r = 0; r < s.len(); r = r + 1 {
+      let k = s.get(r).to_display()
+      vals.push(if allow.contains(k) { k } else { self.replace_with })
+    }
+    out = out.with_column(@col.Series::from_str(cname, vals)) catch {
+      e => raise @ml_spec.Data(e.message())
+    }
+  }
+  out
+}
+
+///|
+pub impl @pipe.FrameTransform for RareLabelEncoder with fn transform_frame(
+  self,
+  df,
+) {
+  @spec.FrameTransformer::transform_df(self, df) catch {
+    e => raise @col.Broken(e.message())
+  }
 }

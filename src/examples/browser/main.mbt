@@ -166,7 +166,7 @@ fn render_specimen(
       let imp_rows = match imp_kind {
         "median" => {
           let f = @ml_spec.Transformer::fit(
-            @imp.SimpleImputer::new(strategy=@imp.Median),
+            @moonft.SimpleImputer::new(strategy=Median),
             raw_x,
           )
           let (_, _, r) = @moonft.to_rows(
@@ -175,18 +175,12 @@ fn render_specimen(
           r
         }
         "knn" => {
-          let f = @ml_spec.Transformer::fit(
-            @imp.KnnImputer::new(n_neighbors=2),
-            raw_x,
-          )
-          let (_, _, r) = @moonft.to_rows(
-            @ml_spec.Transformer::transform(f, raw_x),
-          )
+          let (_, _, r) = @moonft.to_rows(@moonft.knn_impute(raw_x, k=2))
           r
         }
         _ => {
           let f = @ml_spec.Transformer::fit(
-            @imp.SimpleImputer::new(strategy=@imp.Mean),
+            @moonft.SimpleImputer::new(strategy=Mean),
             raw_x,
           )
           let (_, _, r) = @moonft.to_rows(
@@ -211,11 +205,17 @@ fn render_specimen(
       let scale_x = @moonft.from_rows(scale_rows)
       let scaled_x = match scl_kind {
         "minmax" => {
-          let f = @ml_spec.Transformer::fit(@scl.MinMaxScaler::new(), scale_x)
+          let f = @ml_spec.Transformer::fit(
+            @moonft.MinMaxScaler::new(),
+            scale_x,
+          )
           @ml_spec.Transformer::transform(f, scale_x)
         }
         _ => {
-          let f = @ml_spec.Transformer::fit(@scl.StandardScaler::new(), scale_x)
+          let f = @ml_spec.Transformer::fit(
+            @moonft.StandardScaler::new(),
+            scale_x,
+          )
           @ml_spec.Transformer::transform(f, scale_x)
         }
       }
@@ -223,7 +223,7 @@ fn render_specimen(
 
       // 04 synthesize: degree-2 polynomial expansion over the 3 scaled features
       let poly_fit = @ml_spec.Transformer::fit(
-        @syn.PolynomialFeatures::new(degree=2, include_bias=false),
+        @moonft.PolynomialFeatures::new(degree=2, include_bias=false),
         scaled_x,
       )
       let poly_x = @ml_spec.Transformer::transform(poly_fit, scaled_x)
@@ -319,10 +319,10 @@ fn render_specimen(
         let kept_idx : Array[Int32] = match sel_kind {
           "var" => {
             let sel = @ml_spec.Transformer::fit(
-              @sel.VarianceThreshold::new(threshold=0.25),
+              @moonft.VarThresh::new(threshold=0.25),
               poly_x,
             )
-            sel.keep
+            sel.kept
           }
           _ => {
             let sel = @ml_spec.Transformer::fit(

@@ -144,3 +144,84 @@ pub fn law_lag_non_positive_no_leak(
 } {
   t - lag
 }
+
+///|
+/// Knockoff+ FDP numerator `offset + neg` is non-negative and denominator is strictly positive.
+pub fn law_knockoff_fdp_nonneg(
+  offset : Int32,
+  neg : Int32,
+  pos : Int32,
+) -> Bool where {
+  proof_require: offset >= 0 &&
+  offset <= 1 &&
+  neg >= 0 &&
+  pos >= 0 &&
+  neg <= 10000,
+  proof_ensure: ok => ok,
+} {
+  let num = offset + neg
+  let den = if pos > 0 { pos } else { 1 }
+  num >= 0 && den >= 1
+}
+
+///|
+/// AggJoiner backward as-of join accepts an auxiliary event only when `t_aux <= t_main`.
+pub fn law_asof_join_no_leak(
+  t_aux : Int64,
+  t_main : Int64,
+) -> Bool where {
+  proof_ensure: accepted => !accepted || t_aux <= t_main,
+} {
+  t_aux <= t_main
+}
+
+///|
+/// Order-2 path signature vector width equals `d + d * d` and strictly exceeds `d`.
+pub fn law_path_sig2_width(
+  d : Int32,
+) -> Int32 where {
+  proof_require: d >= 1 && d <= 200,
+  proof_ensure: w => w == d + d * d && w > d,
+} {
+  d + d * d
+}
+
+///|
+/// FeatConfig generated-column guard accepts `count` only when `count <= max_cols`.
+pub fn law_knob_max_cols_guard(
+  count : Int32,
+  max_cols : Int32,
+) -> Bool where {
+  proof_require: count >= 0 && max_cols >= 0,
+  proof_ensure: allowed => !allowed || count <= max_cols,
+} {
+  count <= max_cols
+}
+
+///|
+/// Physical dimension addition guard accepts two quantities only when exponents match.
+pub fn law_unit_dim_add_compat(
+  m1 : Int32,
+  l1 : Int32,
+  m2 : Int32,
+  l2 : Int32,
+) -> Bool where {
+  proof_ensure: ok => !ok || (m1 == m2 && l1 == l2),
+} {
+  m1 == m2 && l1 == l2
+}
+
+///|
+/// Count-Min Sketch counter update preserves non-negativity for non-negative increments.
+pub fn law_cms_estimate_nonneg(
+  cur : Int64,
+  inc : Int64,
+) -> Int64 where {
+  proof_require: cur >= 0L &&
+  cur <= 1000000000L &&
+  inc >= 0L &&
+  inc <= 1000000000L,
+  proof_ensure: next => next >= cur && next >= 0L,
+} {
+  cur + inc
+}

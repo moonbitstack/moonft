@@ -12,11 +12,23 @@ pub fn dfs_depth_bound(Int32, Int32) -> Bool
 
 pub fn discretizer_bin_clamp(Int32, Int32) -> Int32
 
+pub fn law_asof_join_no_leak(Int64, Int64) -> Bool
+
+pub fn law_cms_estimate_nonneg(Int64, Int64) -> Int64
+
+pub fn law_knob_max_cols_guard(Int32, Int32) -> Bool
+
+pub fn law_knockoff_fdp_nonneg(Int32, Int32, Int32) -> Bool
+
 pub fn law_lag_non_positive_no_leak(Int32, Int32) -> Int32
 
 pub fn law_optbin_monotone_adj(Int32, Int32, Int32) -> Bool
 
+pub fn law_path_sig2_width(Int32) -> Int32
+
 pub fn law_scorecard_pdo_step(Int32, Int32) -> Int32
+
+pub fn law_unit_dim_add_compat(Int32, Int32, Int32, Int32) -> Bool
 
 pub fn onehot_output_width(Int32, Bool) -> Int32
 

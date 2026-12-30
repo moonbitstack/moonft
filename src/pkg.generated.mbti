@@ -9,10 +9,21 @@ import {
   "moonbitstack/moonft/scale",
   "moonbitstack/moonft/select",
   "moonbitstack/moonft/synth",
+  "moonbitstack/moonml/preprocess",
   "moonbitstack/moonvec",
 }
 
 // Values
+pub fn adasyn_weights(@moonvec.NDArray, ArrayView[Int32], minority_label? : Int32, k? : Int32) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
+
+pub fn border_smote(@moonvec.NDArray, ArrayView[Int32], minority_label? : Int32, k? : Int32, n_synthetic? : Int32, seed? : UInt64) -> (@moonvec.NDArray, Array[Int32]) raise @moonbitstack/moonml/spec.Refused
+
+pub fn catch22_features(ArrayView[Double]) -> Array[Double]
+
+pub fn cyclical_pair(Double, Double) -> (Double, Double)
+
+pub fn date_features(Int32, Int32, Int32, Int32, Int32) -> Array[Double]
+
 pub fn emit_aot_fn(String, String) -> String
 
 pub fn[T : @moonbitstack/moonml/spec.Transformer] fit_tabular(T, @dataset.TabularDataset) -> T raise @moonbitstack/moonml/spec.Refused
@@ -21,16 +32,46 @@ pub fn[T : @pipe.FrameTransform] frame_stage(T) -> @moonbitstack/moonft/spec.Fra
 
 pub fn from_rows(Array[Array[Double]]) -> @moonvec.NDArray raise @moonbitstack/moonml/spec.Refused
 
+pub fn haar_energy(ArrayView[Double]) -> (Double, Double)
+
+pub fn knn_impute(@moonvec.NDArray, k? : Int32) -> @moonvec.NDArray raise @moonbitstack/moonml/spec.Refused
+
+pub fn levy_area(ArrayView[Double], Int32, Int32, Int32) -> Double
+
+pub fn mrmr_select(@moonvec.NDArray, ArrayView[Double], Int32, mode? : @select.MrmrMode) -> Array[Int32] raise @moonbitstack/moonml/spec.Refused
+
+pub fn null_imp_select(@moonvec.NDArray, ArrayView[Double], n_perms? : Int32, seed? : UInt64) -> Array[Int32] raise @moonbitstack/moonml/spec.Refused
+
+pub fn opt_bin_mip(ArrayView[Double], ArrayView[Int32], n_prebins? : Int32, mode? : @encode.MonotoneMode, min_bin_pct? : Double) -> @encode.OptBinResult raise @moonbitstack/moonml/spec.Refused
+
+pub fn opt_bin_monotone(ArrayView[Double], ArrayView[Int32], n_prebins? : Int32, increasing? : Bool) -> @encode.OptBinResult raise @moonbitstack/moonml/spec.Refused
+
+pub fn path_signature_2(Array[Array[Double]]) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
+
+pub fn roll_stats(ArrayView[Double], Int32) -> Array[Array[Double]] raise @moonbitstack/moonml/spec.Refused
+
+pub fn scorecard_points(Double, Double, base_score? : Double, base_odds? : Double, pdo? : Double, n_features? : Int32) -> Double
+
+pub fn smote(@moonvec.NDArray, Array[Int32], minority_class? : Int32, n_synthetic? : Int32, k? : Int32, seed? : UInt64) -> (@moonvec.NDArray, Array[Int32]) raise @moonbitstack/moonml/spec.Refused
+
+pub fn spectral_features(ArrayView[Double]) -> (Double, Double)
+
 pub fn[T : @moonbitstack/moonml/spec.Transformer] stage(T) -> @moonbitstack/moonft/spec.Stage
 
 pub fn to_rows(@moonvec.NDArray) -> (Int32, Int32, Array[Array[Double]]) raise @moonbitstack/moonml/spec.Refused
+
+pub fn tomek_links(@moonvec.NDArray, ArrayView[Int32]) -> Array[Int32] raise @moonbitstack/moonml/spec.Refused
+
+pub fn ts_lag_matrix(ArrayView[Double], Int32) -> Array[Array[Double]] raise @moonbitstack/moonml/spec.Refused
+
+pub fn ts_stats(ArrayView[Double]) -> Array[Double]
 
 // Errors
 
 // Types and methods
 
 // Type aliases
-pub using @synth {type AggKind}
+pub using @synth {type AggJoiner}
 
 pub using @select {type AnovaFSelector}
 
@@ -38,7 +79,7 @@ pub using @scale {type ArbitraryDiscretizer}
 
 pub using @impute {type ArbitraryOutlierCapper}
 
-pub using @scale {type BinStrategy}
+pub using @preprocess {type Binarizer}
 
 pub using @select {type BorutaSelector}
 
@@ -54,9 +95,15 @@ pub using @select {type Chi2Selector}
 
 pub using @select {type CorrelationFilter}
 
+pub using @moonbitstack/moonft/spec {type CountMinSketch}
+
 pub using @encode {type CrossFoldTargetEncoder}
 
+pub using @encode {type CsiMonitor}
+
 pub using @scale {type CyclicalFeatures}
+
+pub using @scale {type DateFeat}
 
 pub using @scale {type DecisionTreeDiscretizer}
 
@@ -66,9 +113,13 @@ pub using @synth {type DfsAgg}
 
 pub using @synth {type DfsResult}
 
+pub using @encode {type DiffEnc}
+
 pub using @select {type DropHighPsiFeatures}
 
-pub using @synth {type EntitySet}
+pub using @moonbitstack/moonft/spec {type FeatConfig}
+
+pub using @moonbitstack/moonft/spec {type FeatPipe}
 
 pub using @synth {type FeatureLineage}
 
@@ -78,23 +129,23 @@ pub using @moonbitstack/moonft/spec {type FramePipeline}
 
 pub using @moonbitstack/moonft/spec {type FrameStage}
 
+pub using @encode {type FreqEnc}
+
+pub using @encode {type GapEnc}
+
 pub using @impute {type GroupImputer}
 
 pub using @encode {type HashingEncoder}
 
 pub using @encode {type HelmertEncoder}
 
-pub using @impute {type ImputeStrategy}
+pub using @preprocess {type ImputeStrategy}
 
 pub using @impute {type IterativeImputer}
 
 pub using @encode {type JamesSteinEncoder}
 
-pub using @scale {type KBinsDiscretizer}
-
-pub using @impute {type KnnImputer}
-
-pub using @impute {type KnnWeights}
+pub using @select {type KnockoffFilter}
 
 pub using @select {type L1Selector}
 
@@ -102,51 +153,81 @@ pub using @encode {type LeaveOneOutEncoder}
 
 pub using @encode {type MEstimateEncoder}
 
+pub using @scale {type MathFeat}
+
+pub using @scale {type MathOp}
+
+pub using @preprocess {type MaxAbsScaler}
+
 pub using @impute {type MiceImputer}
 
-pub using @scale {type MinMaxScaler}
+pub using @encode {type MinHashEnc}
 
-pub using @impute {type MissingIndicator}
+pub using @preprocess {type MinMaxScaler}
+
+pub using @encode {type MonotoneMode}
+
+pub using @select {type MrmrFilter}
+
+pub using @select {type MrmrMode}
 
 pub using @select {type MutualInfoSelector}
 
-pub using @encode {type OneHotEncoder}
+pub using @preprocess {type NormKind}
+
+pub using @preprocess {type Normalizer}
+
+pub using @select {type NullImp}
+
+pub using @encode {type OptBin2d}
+
+pub using @encode {type OptBinResult}
 
 pub using @encode {type OrderedTargetEncoder}
 
-pub using @encode {type OrdinalEncoder}
+pub using @preprocess {type OrderedTargetStats}
 
-pub using @synth {type PolynomialFeatures}
+pub using @preprocess {type PolynomialFeatures}
 
-pub using @scale {type PowerMethod}
-
-pub using @scale {type PowerTransformer}
-
-pub using @scale {type QuantileOutput}
-
-pub using @scale {type QuantileTransformer}
+pub using @preprocess {type PowerTransformer}
 
 pub using @encode {type RareLabelEncoder}
 
 pub using @moonbitstack/moonml/spec {type Refused}
 
+pub using @scale {type RelFeat}
+
 pub using @select {type RfeSelector}
 
-pub using @scale {type RobustScaler}
+pub using @preprocess {type RobustScaler}
 
-pub using @impute {type SimpleImputer}
+pub using @encode {type Scorecard}
+
+pub using @encode {type SimEnc}
+
+pub using @preprocess {type SimpleImputer}
+
+pub using @select {type SinglePerfFilter}
 
 pub using @select {type SmartCorrelatedSelection}
 
+pub using @select {type StabilitySelect}
+
 pub using @moonbitstack/moonft/spec {type Stage}
 
-pub using @scale {type StandardScaler}
+pub using @preprocess {type StandardScaler}
+
+pub using @encode {type SumEnc}
 
 pub using @synth {type SymbolicFeatureBuilder}
 
 pub using @synth {type SymbolicOp}
 
+pub using @encode {type TableVec}
+
 pub using @encode {type TargetEncoder}
+
+pub using @encode {type TfidfFeat}
 
 pub using @impute {type TimeSeriesFillMode}
 
@@ -154,17 +235,25 @@ pub using @impute {type TimeSeriesImputer}
 
 pub using @synth {type TransKind}
 
-pub using @select {type VarianceThreshold}
+pub using @synth {type UnitDim}
+
+pub using @preprocess {type VarThresh}
+
+pub using @moonbitstack/moonft/spec {type WelfordStats}
 
 pub using @impute {type Winsorizer}
 
 pub using @encode {type WoeEncoder}
+
+pub using @encode {type WoeSpline}
 
 pub using @moonbitstack/moonml/spec {trait AotCompilable}
 
 pub using @pipe {trait FrameTransform}
 
 pub using @moonbitstack/moonft/spec {trait FrameTransformer}
+
+pub using @moonbitstack/moonft/spec {trait OnlineFrameStage}
 
 pub using @synth {trait SynthPrimitive}
 

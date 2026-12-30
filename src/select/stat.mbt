@@ -3,141 +3,18 @@ fn select_columns(
   rows : Array[Array[Double]],
   keep : Array[Int32],
 ) -> Array[Array[Double]] {
-  let out : Array[Array[Double]] = []
-  for r in rows {
-    let row : Array[Double] = []
-    for c in keep {
-      row.push(r[c])
-    }
-    out.push(row)
-  }
-  out
+  Array::makei(rows.length(), i => {
+    Array::makei(keep.length(), k => rows[i][keep[k]])
+  })
 }
 
 ///|
-/// Removes features whose training variance is at or below `threshold`.
-pub struct VarianceThreshold {
-  threshold : Double
-  keep : Array[Int32]
-  variances : Array[Double]
-  fitted : Bool
-}
-
-///|
-pub fn VarianceThreshold::new(threshold~ : Double = 0.0) -> VarianceThreshold {
-  { threshold, keep: [], variances: [], fitted: false, }
-}
-
-///|
-pub fn VarianceThreshold::variances(self : VarianceThreshold) -> Array[Double] {
-  self.variances.copy()
-}
-
-///|
-pub impl @ml_spec.Transformer for VarianceThreshold with fn fit(self, x) {
-  let (n, m, rows) = @spec.to_rows(x)
-  let vars : Array[Double] = []
-  let keep : Array[Int32] = []
-  for j = 0; j < m; j = j + 1 {
-    let col : Array[Double] = []
-    for i = 0; i < n; i = i + 1 {
-      col.push(rows[i][j])
-    }
-    let v = @moonstat.variance(col[:], ddof=0) catch { _ => 0.0 }
-    vars.push(v)
-    if v > self.threshold {
-      keep.push(j)
-    }
-  }
-  { threshold: self.threshold, keep, variances: vars, fitted: true, }
-}
-
-///|
-pub impl @ml_spec.Transformer for VarianceThreshold with fn transform(self, x) {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("VarianceThreshold is not fitted")
-  }
-  let (_, _, rows) = @spec.to_rows(x)
-  @spec.from_rows(select_columns(rows, self.keep))
-}
-
-///|
-/// Drops redundant features whose pairwise Pearson correlation exceeds `threshold`.
-pub struct CorrelationFilter {
-  threshold : Double
-  keep : Array[Int32]
-  fitted : Bool
-}
-
-///|
-pub fn CorrelationFilter::new(threshold~ : Double = 0.95) -> CorrelationFilter {
-  { threshold, keep: [], fitted: false, }
-}
-
-///|
-pub impl @ml_spec.Transformer for CorrelationFilter with fn fit(self, x) {
-  let (n, m, rows) = @spec.to_rows(x)
-  let cols : Array[Array[Double]] = []
-  for j = 0; j < m; j = j + 1 {
-    let c : Array[Double] = []
-    for i = 0; i < n; i = i + 1 {
-      c.push(rows[i][j])
-    }
-    cols.push(c)
-  }
-  let keep : Array[Int32] = []
-  for j = 0; j < m; j = j + 1 {
-    let mut redundant = false
-    for prev in keep {
-      let r = @moonstat.correlation(cols[j][:], cols[prev][:]) catch {
-        _ => 0.0
-      }
-      if r.abs() > self.threshold {
-        redundant = true
-        break
-      }
-    }
-    if !redundant {
-      keep.push(j)
-    }
-  }
-  { threshold: self.threshold, keep, fitted: true, }
-}
-
-///|
-pub impl @ml_spec.Transformer for CorrelationFilter with fn transform(self, x) {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("CorrelationFilter is not fitted")
-  }
-  let (_, _, rows) = @spec.to_rows(x)
-  @spec.from_rows(select_columns(rows, self.keep))
-}
-
-///|
-/// Selects top-`k` features ranked by discretised mutual information `I(X_j; Y)`.
-pub struct MutualInfoSelector {
-  k : Int32
-  bins : Int32
-  scores : Array[Double]
-  keep : Array[Int32]
-}
-
-///|
-pub fn MutualInfoSelector::new(
-  k~ : Int32 = 5,
-  bins~ : Int32 = 5,
-) -> MutualInfoSelector {
-  { k, bins, scores: [], keep: [], }
-}
-
-///|
-pub fn MutualInfoSelector::scores(self : MutualInfoSelector) -> Array[Double] {
-  self.scores.copy()
-}
-
-///|
-pub fn MutualInfoSelector::selected(self : MutualInfoSelector) -> Array[Int32] {
-  self.keep.copy()
+fn extract_col(
+  rows : Array[Array[Double]],
+  n : Int32,
+  j : Int32,
+) -> Array[Double] {
+  Array::makei(n, i => rows[i][j])
 }
 
 ///|
@@ -156,243 +33,357 @@ fn bin_index(v : Double, lo : Double, hi : Double, bins : Int32) -> Int32 {
 }
 
 ///|
-fn mutual_info_1d(
-  xs : Array[Double],
-  ys : Array[Double],
-  bins : Int32,
-) -> Double {
-  let n = xs.length()
-  if n == 0 {
-    return 0.0
-  }
-  let mut xlo = xs[0]
-  let mut xhi = xs[0]
-  let mut ylo = ys[0]
-  let mut yhi = ys[0]
-  for i = 1; i < n; i = i + 1 {
-    if xs[i] < xlo {
-      xlo = xs[i]
-    }
-    if xs[i] > xhi {
-      xhi = xs[i]
-    }
-    if ys[i] < ylo {
-      ylo = ys[i]
-    }
-    if ys[i] > yhi {
-      yhi = ys[i]
-    }
-  }
-  let px = Array::make(bins, 0.0)
-  let py = Array::make(bins, 0.0)
-  let pxy = Array::make(bins * bins, 0.0)
-  let inv_n = 1.0 / n.to_double()
-  for i = 0; i < n; i = i + 1 {
-    let bx = bin_index(xs[i], xlo, xhi, bins)
-    let by = bin_index(ys[i], ylo, yhi, bins)
-    px[bx] = px[bx] + inv_n
-    py[by] = py[by] + inv_n
-    pxy[bx * bins + by] = pxy[bx * bins + by] + inv_n
-  }
-  let mut mi = 0.0
-  for bx = 0; bx < bins; bx = bx + 1 {
-    for by = 0; by < bins; by = by + 1 {
-      let j = pxy[bx * bins + by]
-      if j > 0.0 && px[bx] > 0.0 && py[by] > 0.0 {
-        mi = mi + j * @math.ln(j / (px[bx] * py[by]))
-      }
-    }
-  }
-  mi
+/// Groups pairwise correlated features and retains the highest-variance representative per component.
+pub struct SmartCorrelatedSelection {
+  threshold : Double
+  keep : Array[Int32]
+  fitted : Bool
 }
 
 ///|
-pub fn MutualInfoSelector::fit(
-  self : MutualInfoSelector,
-  x : @moonvec.NDArray,
-  y : Array[Double],
-) -> MutualInfoSelector raise @ml_spec.Refused {
+pub fn SmartCorrelatedSelection::new(
+  threshold~ : Double = 0.85,
+) -> SmartCorrelatedSelection {
+  { threshold, keep: [], fitted: false, }
+}
+
+///|
+pub fn SmartCorrelatedSelection::selected(
+  self : SmartCorrelatedSelection,
+) -> Array[Int32] {
+  self.keep.copy()
+}
+
+///|
+pub impl @ml_spec.Transformer for SmartCorrelatedSelection with fn fit(self, x) {
   let (n, m, rows) = @spec.to_rows(x)
-  let ranked : Array[(Double, Int32)] = []
-  let scores : Array[Double] = []
-  for j = 0; j < m; j = j + 1 {
-    let col : Array[Double] = []
-    for i = 0; i < n; i = i + 1 {
-      col.push(rows[i][j])
-    }
-    let s = mutual_info_1d(col, y, self.bins)
-    scores.push(s)
-    ranked.push((s, j))
-  }
-  ranked.sort_by(fn(a, b) {
-    if a.0 > b.0 {
-      -1
-    } else if a.0 < b.0 {
-      1
-    } else {
-      a.1 - b.1
+  let cols = Array::makei(m, j => extract_col(rows, n, j))
+  let vars = Array::makei(m, j => {
+    @moonstat.variance(cols[j][:], ddof=0) catch {
+      _ => 0.0
     }
   })
-  let kk = if self.k < m { self.k } else { m }
+  let visited = Array::make(m, false)
   let keep : Array[Int32] = []
-  for i = 0; i < kk; i = i + 1 {
-    keep.push(ranked[i].1)
+  for j = 0; j < m; j = j + 1 {
+    if visited[j] {
+      continue
+    }
+    visited[j] = true
+    let group : Array[Int32] = [j]
+    let mut head = 0
+    while head < group.length() {
+      let cur = group[head]
+      head += 1
+      for k = 0; k < m; k = k + 1 {
+        if visited[k] {
+          continue
+        }
+        let r = @stat_hyp.pearson_r(cols[cur][:], cols[k][:]) catch {
+          _ => continue
+        }
+        if r.stat.abs() >= self.threshold {
+          visited[k] = true
+          group.push(k)
+        }
+      }
+    }
+    let mut best = group[0]
+    let mut best_var = vars[best]
+    for g in group {
+      if vars[g] > best_var {
+        best_var = vars[g]
+        best = g
+      }
+    }
+    keep.push(best)
   }
   keep.sort()
-  { k: self.k, bins: self.bins, scores, keep, }
+  { threshold: self.threshold, keep, fitted: true, }
 }
 
 ///|
-pub fn MutualInfoSelector::transform(
-  self : MutualInfoSelector,
-  x : @moonvec.NDArray,
-) -> @moonvec.NDArray raise @ml_spec.Refused {
+pub impl @ml_spec.Transformer for SmartCorrelatedSelection with fn transform(
+  self,
+  x,
+) {
+  if !self.fitted {
+    raise @ml_spec.NotFitted("SmartCorrelatedSelection is not fitted")
+  }
   let (_, _, rows) = @spec.to_rows(x)
   @spec.from_rows(select_columns(rows, self.keep))
 }
 
 ///|
-/// L1 coordinate-descent Lasso sparsity feature selector.
-pub struct L1Selector {
+/// One-way ANOVA F-test feature selector with Benjamini-Hochberg FDR adjustment.
+pub struct AnovaFSelector {
   alpha : Double
-  max_iter : Int32
+  k : Int32?
+  f_vals : Array[Double]
+  p_vals : Array[Double]
   keep : Array[Int32]
+  fitted : Bool
 }
 
 ///|
-pub fn L1Selector::new(
+pub fn AnovaFSelector::new(
   alpha~ : Double = 0.05,
-  max_iter~ : Int32 = 200,
-) -> L1Selector {
-  { alpha, max_iter, keep: [], }
+  k? : Int32,
+) -> AnovaFSelector {
+  { alpha, k, f_vals: [], p_vals: [], keep: [], fitted: false, }
 }
 
 ///|
-pub fn L1Selector::selected(self : L1Selector) -> Array[Int32] {
+pub fn AnovaFSelector::f_scores(self : AnovaFSelector) -> Array[Double] {
+  self.f_vals.copy()
+}
+
+///|
+pub fn AnovaFSelector::p_values(self : AnovaFSelector) -> Array[Double] {
+  self.p_vals.copy()
+}
+
+///|
+pub fn AnovaFSelector::selected(self : AnovaFSelector) -> Array[Int32] {
   self.keep.copy()
 }
 
 ///|
-fn soft_threshold(z : Double, gamma : Double) -> Double {
-  if z > gamma {
-    z - gamma
-  } else if z < -gamma {
-    z + gamma
-  } else {
-    0.0
-  }
-}
-
-///|
-pub fn L1Selector::fit(
-  self : L1Selector,
+pub fn AnovaFSelector::fit(
+  self : AnovaFSelector,
   x : @moonvec.NDArray,
-  y : Array[Double],
-) -> L1Selector raise @ml_spec.Refused {
+  y_classes : Array[Int32],
+) -> AnovaFSelector raise @ml_spec.Refused {
   let (n, m, rows) = @spec.to_rows(x)
-  let w = Array::make(m, 0.0)
-  let nf = n.to_double()
-  for _it = 0; _it < self.max_iter; _it = _it + 1 {
-    for j = 0; j < m; j = j + 1 {
-      let mut rho = 0.0
-      let mut denom = 0.0
-      for i = 0; i < n; i = i + 1 {
-        let mut pred_no_j = 0.0
-        for c = 0; c < m; c = c + 1 {
-          if c != j {
-            pred_no_j = pred_no_j + w[c] * rows[i][c]
+  if n != y_classes.length() || n < 3 {
+    raise @ml_spec.Shape("AnovaFSelector length mismatch")
+  }
+  let class_ids : Map[Int32, Int32] = Map([])
+  let mut nc = 0
+  for c in y_classes {
+    if !class_ids.contains(c) {
+      class_ids[c] = nc
+      nc += 1
+    }
+  }
+  if nc < 2 {
+    raise @ml_spec.Data("AnovaFSelector requires at least 2 classes")
+  }
+  let f_vals : Array[Double] = []
+  let raw_p : Array[Double] = []
+  for j = 0; j < m; j = j + 1 {
+    let groups : Array[Array[Double]] = Array::makei(nc, _ => [])
+    for i = 0; i < n; i = i + 1 {
+      groups[class_ids[y_classes[i]]].push(rows[i][j])
+    }
+    let res = @stat_hyp.anova_oneway(groups) catch {
+      _ => {
+        f_vals.push(0.0)
+        raw_p.push(1.0)
+        continue
+      }
+    }
+    f_vals.push(res.stat)
+    raw_p.push(res.p_value)
+  }
+  let adj_p = @stat_hyp.adjust_pvalues(raw_p[:], method_=@stat_hyp.BhFdr) catch {
+    _ => raw_p.copy()
+  }
+  let keep : Array[Int32] = match self.k {
+    Some(kk) => {
+      let ranked = Array::makei(m, j => (f_vals[j], j))
+      ranked.sort_by((a, b) => {
+        if a.0 > b.0 {
+          -1
+        } else if a.0 < b.0 {
+          1
+        } else {
+          a.1 - b.1
+        }
+      })
+      let out = Array::makei(if kk < m { kk } else { m }, i => ranked[i].1)
+      out.sort()
+      out
+    }
+    None => {
+      let out : Array[Int32] = []
+      for j = 0; j < m; j = j + 1 {
+        if adj_p[j] <= self.alpha {
+          out.push(j)
+        }
+      }
+      if out.length() == 0 && m > 0 {
+        let mut best = 0
+        for j = 1; j < m; j = j + 1 {
+          if f_vals[j] > f_vals[best] {
+            best = j
           }
         }
-        rho = rho + rows[i][j] * (y[i] - pred_no_j)
-        denom = denom + rows[i][j] * rows[i][j]
+        out.push(best)
       }
-      w[j] = if denom > 1.0e-12 {
-        soft_threshold(rho / nf, self.alpha) / (denom / nf)
-      } else {
-        0.0
-      }
+      out
     }
   }
-  let keep : Array[Int32] = []
-  for j = 0; j < m; j = j + 1 {
-    if w[j].abs() > 1.0e-6 {
-      keep.push(j)
-    }
-  }
-  if keep.length() == 0 && m > 0 {
-    keep.push(0)
-  }
-  { alpha: self.alpha, max_iter: self.max_iter, keep, }
+  { alpha: self.alpha, k: self.k, f_vals, p_vals: adj_p, keep, fitted: true, }
 }
 
 ///|
-pub fn L1Selector::transform(
-  self : L1Selector,
+pub fn AnovaFSelector::transform(
+  self : AnovaFSelector,
   x : @moonvec.NDArray,
 ) -> @moonvec.NDArray raise @ml_spec.Refused {
-  let (_, _, rows) = @spec.to_rows(x)
-  @spec.from_rows(select_columns(rows, self.keep))
+  if !self.fitted {
+    raise @ml_spec.NotFitted("AnovaFSelector is not fitted")
+  }
+  @spec.from_rows(select_columns(@spec.to_rows(x).2, self.keep))
 }
 
 ///|
-/// Recursive Feature Elimination selector using ridge-regularised linear weights.
-pub struct RfeSelector {
-  n_features_to_select : Int32
+/// Chi-square contingency feature selector backed by `@moonstat/hyp.chi2_contingency`.
+pub struct Chi2Selector {
+  bins : Int32
+  alpha : Double
+  k : Int32?
+  scores : Array[Double]
+  p_vals : Array[Double]
   keep : Array[Int32]
+  fitted : Bool
 }
 
 ///|
-pub fn RfeSelector::new(n_features_to_select~ : Int32 = 2) -> RfeSelector {
-  { n_features_to_select, keep: [], }
+pub fn Chi2Selector::new(
+  bins~ : Int32 = 4,
+  alpha~ : Double = 0.05,
+  k? : Int32,
+) -> Chi2Selector {
+  { bins, alpha, k, scores: [], p_vals: [], keep: [], fitted: false, }
 }
 
 ///|
-pub fn RfeSelector::selected(self : RfeSelector) -> Array[Int32] {
+pub fn Chi2Selector::chi2_scores(self : Chi2Selector) -> Array[Double] {
+  self.scores.copy()
+}
+
+///|
+pub fn Chi2Selector::p_values(self : Chi2Selector) -> Array[Double] {
+  self.p_vals.copy()
+}
+
+///|
+pub fn Chi2Selector::selected(self : Chi2Selector) -> Array[Int32] {
   self.keep.copy()
 }
 
 ///|
-pub fn RfeSelector::fit(
-  self : RfeSelector,
+pub fn Chi2Selector::fit(
+  self : Chi2Selector,
   x : @moonvec.NDArray,
-  y : Array[Double],
-) -> RfeSelector raise @ml_spec.Refused {
+  y_classes : Array[Int32],
+) -> Chi2Selector raise @ml_spec.Refused {
   let (n, m, rows) = @spec.to_rows(x)
-  let active : Array[Int32] = []
+  if n != y_classes.length() || n < 2 {
+    raise @ml_spec.Shape("Chi2Selector length mismatch")
+  }
+  let class_ids : Map[Int32, Int32] = Map([])
+  let mut nc = 0
+  for c in y_classes {
+    if !class_ids.contains(c) {
+      class_ids[c] = nc
+      nc += 1
+    }
+  }
+  let scores : Array[Double] = []
+  let p_vals : Array[Double] = []
   for j = 0; j < m; j = j + 1 {
-    active.push(j)
-  }
-  let target = if self.n_features_to_select < 1 {
-    1
-  } else {
-    self.n_features_to_select
-  }
-  while active.length() > target {
-    // Score each active feature by absolute correlation with y
-    let mut worst_pos = 0
-    let mut worst_score = 1.0e30
-    for idx = 0; idx < active.length(); idx = idx + 1 {
-      let j = active[idx]
-      let col : Array[Double] = []
-      for i = 0; i < n; i = i + 1 {
-        col.push(rows[i][j])
+    let col = extract_col(rows, n, j)
+    let mut lo = col[0]
+    let mut hi = col[0]
+    for v in col {
+      if v < lo {
+        lo = v
       }
-      let score = (@moonstat.correlation(col[:], y[:]) catch { _ => 0.0 }).abs()
-      if score < worst_score {
-        worst_score = score
-        worst_pos = idx
+      if v > hi {
+        hi = v
       }
     }
-    let _ = active.remove(worst_pos)
+    let table : Array[Array[Double]] = Array::makei(self.bins, _ => {
+      Array::make(nc, 0.0)
+    })
+    for i = 0; i < n; i = i + 1 {
+      table[bin_index(col[i], lo, hi, self.bins)][class_ids[y_classes[i]]] += 1.0
+    }
+    let non_empty : Array[Array[Double]] = []
+    for row in table {
+      let mut s = 0.0
+      for v in row {
+        s += v
+      }
+      if s > 0.0 {
+        non_empty.push(row)
+      }
+    }
+    if non_empty.length() < 2 || nc < 2 {
+      scores.push(0.0)
+      p_vals.push(1.0)
+      continue
+    }
+    let res = @stat_hyp.chi2_contingency(non_empty) catch {
+      _ => {
+        scores.push(0.0)
+        p_vals.push(1.0)
+        continue
+      }
+    }
+    scores.push(res.stat)
+    p_vals.push(res.p_value)
   }
-  { n_features_to_select: self.n_features_to_select, keep: active, }
+  let keep : Array[Int32] = match self.k {
+    Some(kk) => {
+      let ranked = Array::makei(m, j => (scores[j], j))
+      ranked.sort_by((a, b) => {
+        if a.0 > b.0 {
+          -1
+        } else if a.0 < b.0 {
+          1
+        } else {
+          a.1 - b.1
+        }
+      })
+      let out = Array::makei(if kk < m { kk } else { m }, i => ranked[i].1)
+      out.sort()
+      out
+    }
+    None => {
+      let out : Array[Int32] = []
+      for j = 0; j < m; j = j + 1 {
+        if p_vals[j] <= self.alpha {
+          out.push(j)
+        }
+      }
+      if out.length() == 0 && m > 0 {
+        out.push(0)
+      }
+      out
+    }
+  }
+  {
+    bins: self.bins,
+    alpha: self.alpha,
+    k: self.k,
+    scores,
+    p_vals,
+    keep,
+    fitted: true,
+  }
 }
 
 ///|
-pub fn RfeSelector::transform(
-  self : RfeSelector,
+pub fn Chi2Selector::transform(
+  self : Chi2Selector,
   x : @moonvec.NDArray,
 ) -> @moonvec.NDArray raise @ml_spec.Refused {
-  let (_, _, rows) = @spec.to_rows(x)
-  @spec.from_rows(select_columns(rows, self.keep))
+  if !self.fitted {
+    raise @ml_spec.NotFitted("Chi2Selector is not fitted")
+  }
+  @spec.from_rows(select_columns(@spec.to_rows(x).2, self.keep))
 }

@@ -2,13 +2,20 @@
 package "moonbitstack/moonft/spec"
 
 import {
+  "moonbitlang/core/debug",
   "moonbitstack/moondata/col",
   "moonbitstack/moondata/dataset",
   "moonbitstack/moondata/pipe",
+  "moonbitstack/moonknob",
+  "moonbitstack/moonml/preprocess",
   "moonbitstack/moonvec",
 }
 
 // Values
+pub fn adasyn_weights(@moonvec.NDArray, ArrayView[Int32], minority_label? : Int32, k? : Int32) -> Array[Double] raise @moonbitstack/moonml/spec.Refused
+
+pub fn border_smote(@moonvec.NDArray, ArrayView[Int32], minority_label? : Int32, k? : Int32, n_synthetic? : Int32, seed? : UInt64) -> (@moonvec.NDArray, Array[Int32]) raise @moonbitstack/moonml/spec.Refused
+
 pub fn emit_aot_fn(String, String) -> String
 
 pub fn[T : @moonbitstack/moonml/spec.Transformer] fit_tabular(T, @dataset.TabularDataset) -> T raise @moonbitstack/moonml/spec.Refused
@@ -19,9 +26,13 @@ pub fn[T : @pipe.FrameTransform] frame_stage(T) -> FrameStage
 
 pub fn from_rows(Array[Array[Double]]) -> @moonvec.NDArray raise @moonbitstack/moonml/spec.Refused
 
+pub fn knn_impute(@moonvec.NDArray, k? : Int32) -> @moonvec.NDArray raise @moonbitstack/moonml/spec.Refused
+
 pub fn median_sorted(Array[Double]) -> Double
 
 pub fn seed_bytes(UInt64) -> Bytes
+
+pub fn smote(@moonvec.NDArray, Array[Int32], minority_class? : Int32, n_synthetic? : Int32, k? : Int32, seed? : UInt64) -> (@moonvec.NDArray, Array[Int32]) raise @moonbitstack/moonml/spec.Refused
 
 pub fn sorted_floats(Array[Double]) -> Array[Double]
 
@@ -29,9 +40,48 @@ pub fn[T : @moonbitstack/moonml/spec.Transformer] stage(T) -> Stage
 
 pub fn to_rows(@moonvec.NDArray) -> (Int32, Int32, Array[Array[Double]]) raise @moonbitstack/moonml/spec.Refused
 
+pub fn tomek_links(@moonvec.NDArray, ArrayView[Int32]) -> Array[Int32] raise @moonbitstack/moonml/spec.Refused
+
 // Errors
 
 // Types and methods
+pub struct CountMinSketch {
+  width : Int32
+  depth : Int32
+  table : Array[Int64]
+  total : Array[Int64]
+}
+pub fn CountMinSketch::add(Self, String, count? : Int64) -> Unit
+pub fn CountMinSketch::estimate(Self, String) -> Int64
+pub fn CountMinSketch::frequency(Self, String) -> Double
+pub fn CountMinSketch::new(width? : Int32, depth? : Int32) -> Self raise @moonbitstack/moonml/spec.Refused
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FeatConfig {
+  smoothing : Double
+  rare_tol : Double
+  min_bin_pct : Double
+  max_depth : Int32
+  max_generated_cols : Int32
+  seed : UInt64
+}
+pub fn FeatConfig::defaults() -> Self
+pub fn FeatConfig::guard_cols(Self, Int32) -> Unit raise @moonbitstack/moonml/spec.Refused
+pub fn FeatConfig::merge(Self, Self, wins? : @moonknob.Wins) -> Self
+pub fn FeatConfig::schema() -> @moonknob.KnobSchema
+
+pub struct FeatPipe {
+  matrix_pipe : FeaturePipeline
+  frame_pipe : FramePipeline
+  out_names : Array[String]
+}
+pub fn FeatPipe::names_out(Self, Array[String]) -> Array[String]
+pub fn FeatPipe::new(matrix_stages? : Array[Stage], frame_stages? : Array[FrameStage], out_names? : Array[String]) -> Self
+pub fn FeatPipe::to_mbt(Self, String) -> String
+pub impl @pipe.FrameTransform for FeatPipe
+pub impl @moonbitstack/moonml/spec.AotCompilable for FeatPipe
+pub impl @moonbitstack/moonml/spec.Transformer for FeatPipe
+
 pub struct FeaturePipeline {
   stages : Array[Stage]
 }
@@ -49,8 +99,46 @@ pub impl @pipe.FrameTransform for FrameStage
 
 type Stage
 
+pub struct WelfordStats {
+  n_cols : Int32
+  counts : Array[Int64]
+  means : Array[Double]
+  m2 : Array[Double]
+}
+pub fn WelfordStats::new(Int32) -> Self raise @moonbitstack/moonml/spec.Refused
+pub fn WelfordStats::std_at(Self, Int32) -> Double
+pub fn WelfordStats::update_one(Self, ArrayView[Double]) -> Unit
+pub fn WelfordStats::zscore_row(Self, ArrayView[Double]) -> Array[Double]
+pub impl OnlineFrameStage for WelfordStats
+
 // Type aliases
+pub using @preprocess {type Binarizer}
+
+pub using @preprocess {type ImputeStrategy}
+
+pub using @preprocess {type MaxAbsScaler}
+
+pub using @preprocess {type MinMaxScaler}
+
+pub using @preprocess {type NormKind}
+
+pub using @preprocess {type Normalizer}
+
+pub using @preprocess {type OrderedTargetStats}
+
+pub using @preprocess {type PolynomialFeatures}
+
+pub using @preprocess {type PowerTransformer}
+
 pub using @moonbitstack/moonml/spec {type Refused}
+
+pub using @preprocess {type RobustScaler}
+
+pub using @preprocess {type SimpleImputer}
+
+pub using @preprocess {type StandardScaler}
+
+pub using @preprocess {type VarThresh}
 
 pub using @moonbitstack/moonml/spec {trait AotCompilable}
 
@@ -62,4 +150,10 @@ pub using @moonbitstack/moonml/spec {trait Transformer}
 pub(open) trait FrameTransformer {
   fn fit_df(Self, @col.DataFrame, Array[String]) -> Self raise @moonbitstack/moonml/spec.Refused
   fn transform_df(Self, @col.DataFrame) -> @col.DataFrame raise @moonbitstack/moonml/spec.Refused
+}
+
+pub(open) trait OnlineFrameStage {
+  fn update(Self, ArrayView[Double]) -> Unit
+  fn transform_row(Self, ArrayView[Double]) -> Array[Double]
+  fn update_transform(Self, ArrayView[Double]) -> Array[Double]
 }

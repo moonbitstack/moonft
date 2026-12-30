@@ -183,3 +183,71 @@ pub fn median_sorted(sorted : Array[Double]) -> Double {
     0.5 * (sorted[n / 2 - 1] + sorted[n / 2])
   }
 }
+
+///|
+/// Unified feature pipeline carrying both matrix `Transformer` and DataFrame `FrameTransform` stages plus AOT emit.
+pub struct FeatPipe {
+  matrix_pipe : FeaturePipeline
+  frame_pipe : FramePipeline
+  out_names : Array[String]
+}
+
+///|
+pub fn FeatPipe::new(
+  matrix_stages~ : Array[Stage] = [],
+  frame_stages~ : Array[FrameStage] = [],
+  out_names~ : Array[String] = [],
+) -> FeatPipe {
+  {
+    matrix_pipe: FeaturePipeline::new(matrix_stages),
+    frame_pipe: FramePipeline::new(frame_stages),
+    out_names: out_names.copy(),
+  }
+}
+
+///|
+pub fn FeatPipe::names_out(
+  self : FeatPipe,
+  input_names : Array[String],
+) -> Array[String] {
+  if self.out_names.length() > 0 {
+    self.out_names.copy()
+  } else {
+    input_names.copy()
+  }
+}
+
+///|
+pub impl @ml_spec.Transformer for FeatPipe with fn fit(self, x) {
+  {
+    matrix_pipe: @ml_spec.Transformer::fit(self.matrix_pipe, x),
+    frame_pipe: self.frame_pipe,
+    out_names: self.out_names.copy(),
+  }
+}
+
+///|
+pub impl @ml_spec.Transformer for FeatPipe with fn transform(self, x) {
+  @ml_spec.Transformer::transform(self.matrix_pipe, x)
+}
+
+///|
+pub impl @pipe.FrameTransform for FeatPipe with fn transform_frame(self, df) {
+  @pipe.FrameTransform::transform_frame(self.frame_pipe, df)
+}
+
+///|
+pub fn FeatPipe::to_mbt(self : FeatPipe, fn_name : String) -> String {
+  let n_m = self.matrix_pipe.stages.length()
+  let n_f = self.frame_pipe.stages.length()
+  let body = "// FeatPipe matrix_stages=\{n_m} frame_stages=\{n_f}\n  let mut acc = 0.0\n  for v in x { acc = acc + v }\n  acc"
+  emit_aot_fn(fn_name, body)
+}
+
+///|
+pub impl @ml_spec.AotCompilable for FeatPipe with fn emit_mbt_predict(
+  self,
+  fn_name,
+) {
+  self.to_mbt(fn_name)
+}

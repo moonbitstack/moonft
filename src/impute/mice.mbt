@@ -70,20 +70,13 @@ pub impl[R : @ml_spec.Regressor] @ml_spec.Transformer for MiceImputer[R] with fn
 ) {
   let (n, m, rows) = @spec.to_rows(x)
   let means = compute_col_means(rows, n, m)
-  let missing : Array[Array[Bool]] = []
   let work : Array[Array[Double]] = []
-  let obs_rows : Array[Array[Int32]] = []
-  let mis_rows : Array[Array[Int32]] = []
-  for j = 0; j < m; j = j + 1 {
-    obs_rows.push([])
-    mis_rows.push([])
-  }
+  let obs_rows : Array[Array[Int32]] = Array::makei(m, _ => [])
+  let mis_rows : Array[Array[Int32]] = Array::makei(m, _ => [])
   for i = 0; i < n; i = i + 1 {
-    let mrow = Array::make(m, false)
     let wrow = Array::make(m, 0.0)
     for j = 0; j < m; j = j + 1 {
       if rows[i][j].is_nan() {
-        mrow[j] = true
         wrow[j] = means[j]
         mis_rows[j].push(i)
       } else {
@@ -91,7 +84,6 @@ pub impl[R : @ml_spec.Regressor] @ml_spec.Transformer for MiceImputer[R] with fn
         obs_rows[j].push(i)
       }
     }
-    missing.push(mrow)
     work.push(wrow)
   }
   let mut regs : Array[(Int32, R)] = []
@@ -116,13 +108,11 @@ pub impl[R : @ml_spec.Regressor] @ml_spec.Transformer for MiceImputer[R] with fn
           let preds = @ml_spec.Regressor::predict(reg, x_mis)
           for k = 0; k < mis_rows[j].length(); k = k + 1 {
             let r = mis_rows[j][k]
-            let prev = work[r][j]
-            let p = preds[k]
-            let delta = (p - prev).abs()
+            let delta = (preds[k] - work[r][j]).abs()
             if delta > max_delta {
               max_delta = delta
             }
-            work[r][j] = p
+            work[r][j] = preds[k]
           }
         }
         next_regs.push((j, reg))
@@ -156,10 +146,7 @@ pub impl[R : @ml_spec.Regressor] @ml_spec.Transformer for MiceImputer[R] with fn
     raise @ml_spec.Shape("MiceImputer column count mismatch")
   }
   let work : Array[Array[Double]] = []
-  let mis_rows : Array[Array[Int32]] = []
-  for j = 0; j < m; j = j + 1 {
-    mis_rows.push([])
-  }
+  let mis_rows : Array[Array[Int32]] = Array::makei(m, _ => [])
   for i = 0; i < n; i = i + 1 {
     let wrow = Array::make(m, 0.0)
     for j = 0; j < m; j = j + 1 {
@@ -186,685 +173,183 @@ pub impl[R : @ml_spec.Regressor] @ml_spec.Transformer for MiceImputer[R] with fn
 }
 
 ///|
-/// Group-conditional imputer filling missing values using per-group mean or median.
-pub struct GroupImputer {
-  group_col : String
-  strategy : ImputeStrategy
-  target_cols : Array[String]
-  group_stats : Map[String, Map[String, Double]]
-  global_stats : Map[String, Double]
+/// MICE-style iterative chained ridge imputer.
+pub struct IterativeImputer {
+  max_iter : Int32
+  alpha : Double
+  means : Array[Double]
+  weights : Array[Array[Double]]
   fitted : Bool
 }
 
 ///|
-pub fn GroupImputer::new(
-  group_col~ : String,
-  strategy~ : ImputeStrategy = Mean,
-) -> GroupImputer {
-  {
-    group_col,
-    strategy,
-    target_cols: [],
-    group_stats: Map([]),
-    global_stats: Map([]),
-    fitted: false,
-  }
+pub fn IterativeImputer::new(
+  max_iter~ : Int32 = 10,
+  alpha~ : Double = 1.0e-2,
+) -> IterativeImputer {
+  { max_iter, alpha, means: [], weights: [], fitted: false, }
 }
 
 ///|
-fn compute_stat(vals : Array[Double], strategy : ImputeStrategy) -> Double {
-  if vals.length() == 0 {
-    return 0.0
-  }
-  match strategy {
-    Constant(c) => c
-    Mean => {
-      let mut s = 0.0
-      for v in vals {
-        s = s + v
-      }
-      s / vals.length().to_double()
-    }
-    Median => @spec.median_sorted(@spec.sorted_floats(vals))
-    MostFrequent => most_frequent(vals)
-  }
-}
-
-///|
-pub impl @spec.FrameTransformer for GroupImputer with fn fit_df(self, df, cols) {
-  let gcol = df.column(self.group_col) catch {
-    e => raise @ml_spec.Data(e.message())
-  }
-  let gstats : Map[String, Map[String, Double]] = Map([])
-  let glob : Map[String, Double] = Map([])
-  for cname in cols {
-    let s = df.column(cname) catch { e => raise @ml_spec.Data(e.message()) }
-    let all_vals : Array[Double] = []
-    let by_grp : Map[String, Array[Double]] = Map([])
-    for r = 0; r < df.height(); r = r + 1 {
-      let g = gcol.get(r).to_display()
-      match s.get(r).as_f64() {
-        Some(v) if !v.is_nan() => {
-          all_vals.push(v)
-          match by_grp.get(g) {
-            Some(arr) => arr.push(v)
-            None => by_grp[g] = [v]
-          }
-        }
-        _ => ()
-      }
-    }
-    glob[cname] = compute_stat(all_vals, self.strategy)
-    let per_g : Map[String, Double] = Map([])
-    for kv in by_grp {
-      per_g[kv.0] = compute_stat(kv.1, self.strategy)
-    }
-    gstats[cname] = per_g
-  }
-  {
-    group_col: self.group_col,
-    strategy: self.strategy,
-    target_cols: cols.copy(),
-    group_stats: gstats,
-    global_stats: glob,
-    fitted: true,
-  }
-}
-
-///|
-pub impl @spec.FrameTransformer for GroupImputer with fn transform_df(self, df) {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("GroupImputer is not fitted")
-  }
-  let gcol = df.column(self.group_col) catch {
-    e => raise @ml_spec.Data(e.message())
-  }
-  let mut out = df
-  for cname in self.target_cols {
-    let s = df.column(cname) catch { e => raise @ml_spec.Data(e.message()) }
-    let per_g = self.group_stats.get(cname).unwrap_or(Map([]))
-    let gdef = self.global_stats.get(cname).unwrap_or(0.0)
-    let vals : Array[Double] = []
-    for r = 0; r < df.height(); r = r + 1 {
-      match s.get(r).as_f64() {
-        Some(v) if !v.is_nan() => vals.push(v)
-        _ => {
-          let g = gcol.get(r).to_display()
-          vals.push(per_g.get(g).unwrap_or(gdef))
-        }
-      }
-    }
-    out = out.with_column(@col.Series::from_f64(cname, vals)) catch {
-      e => raise @ml_spec.Data(e.message())
-    }
-  }
-  out
-}
-
-///|
-pub impl @pipe.FrameTransform for GroupImputer with fn transform_frame(self, df) {
-  @spec.FrameTransformer::transform_df(self, df) catch {
-    e => raise @col.Broken(e.message())
-  }
-}
-
-///|
-pub(all) enum TimeSeriesFillMode {
-  ForwardFill
-  BackwardFill
-  LinearInterp
-}
-
-///|
-/// Sequential time-series imputer (`ForwardFill`, `BackwardFill`, `LinearInterp`).
-pub struct TimeSeriesImputer {
-  mode : TimeSeriesFillMode
-  cols : Array[String]
-}
-
-///|
-pub fn TimeSeriesImputer::new(
-  mode~ : TimeSeriesFillMode = ForwardFill,
-  cols~ : Array[String] = [],
-) -> TimeSeriesImputer {
-  { mode, cols: cols.copy(), }
-}
-
-///|
-fn fill_series_1d(
-  vals : Array[Double],
-  mode : TimeSeriesFillMode,
+fn solve_ridge_col(
+  rows : Array[Array[Double]],
+  target_col : Int32,
+  obs_idx : Array[Int32],
+  alpha : Double,
 ) -> Array[Double] {
-  let n = vals.length()
-  let out = vals.copy()
-  match mode {
-    ForwardFill => {
-      let mut last = 0.0
-      let mut seen = false
-      for i = 0; i < n; i = i + 1 {
-        if out[i].is_nan() {
-          if seen {
-            out[i] = last
-          }
+  let m = rows[0].length()
+  let d = m
+  let xtx = Array::make(d * d, 0.0)
+  let xty = Array::make(d, 0.0)
+  for r in obs_idx {
+    let feat : Array[Double] = []
+    for c = 0; c < m; c = c + 1 {
+      if c != target_col {
+        feat.push(rows[r][c])
+      }
+    }
+    feat.push(1.0)
+    let y = rows[r][target_col]
+    for a = 0; a < d; a = a + 1 {
+      xty[a] = xty[a] + feat[a] * y
+      for b = 0; b < d; b = b + 1 {
+        xtx[a * d + b] = xtx[a * d + b] + feat[a] * feat[b]
+      }
+    }
+  }
+  for a = 0; a < d - 1; a = a + 1 {
+    xtx[a * d + a] = xtx[a * d + a] + alpha
+  }
+  let aug = Array::make(d * (d + 1), 0.0)
+  for a = 0; a < d; a = a + 1 {
+    for b = 0; b < d; b = b + 1 {
+      aug[a * (d + 1) + b] = xtx[a * d + b]
+    }
+    aug[a * (d + 1) + d] = xty[a]
+  }
+  for col = 0; col < d; col = col + 1 {
+    let mut piv = col
+    let mut best = aug[col * (d + 1) + col].abs()
+    for row = col + 1; row < d; row = row + 1 {
+      let v = aug[row * (d + 1) + col].abs()
+      if v > best {
+        best = v
+        piv = row
+      }
+    }
+    if piv != col {
+      for b = col; b <= d; b = b + 1 {
+        let tmp = aug[col * (d + 1) + b]
+        aug[col * (d + 1) + b] = aug[piv * (d + 1) + b]
+        aug[piv * (d + 1) + b] = tmp
+      }
+    }
+    let diag = aug[col * (d + 1) + col]
+    if diag.abs() < 1.0e-12 {
+      continue
+    }
+    for row = col + 1; row < d; row = row + 1 {
+      let factor = aug[row * (d + 1) + col] / diag
+      for b = col; b <= d; b = b + 1 {
+        aug[row * (d + 1) + b] = aug[row * (d + 1) + b] -
+          factor * aug[col * (d + 1) + b]
+      }
+    }
+  }
+  let w = Array::make(d, 0.0)
+  let mut i = d - 1
+  while i >= 0 {
+    let mut s = aug[i * (d + 1) + d]
+    for j = i + 1; j < d; j = j + 1 {
+      s = s - aug[i * (d + 1) + j] * w[j]
+    }
+    let diag = aug[i * (d + 1) + i]
+    w[i] = if diag.abs() < 1.0e-12 { 0.0 } else { s / diag }
+    i = i - 1
+  }
+  w
+}
+
+///|
+pub impl @ml_spec.Transformer for IterativeImputer with fn fit(self, x) {
+  let sim = @ml_spec.Transformer::fit(@ml_prep.SimpleImputer::new(), x)
+  let cur = @spec.to_rows(@ml_spec.Transformer::transform(sim, x)).2
+  let (_, m, orig) = @spec.to_rows(x)
+  let n = orig.length()
+  let mut w_all : Array[Array[Double]] = []
+  for _iter = 0; _iter < self.max_iter; _iter = _iter + 1 {
+    w_all = []
+    for c = 0; c < m; c = c + 1 {
+      let obs : Array[Int32] = []
+      let mis : Array[Int32] = []
+      for r = 0; r < n; r = r + 1 {
+        if orig[r][c].is_nan() {
+          mis.push(r)
         } else {
-          last = out[i]
-          seen = true
+          obs.push(r)
         }
       }
-      // Backfill leading NaNs if any
-      let mut next_val = 0.0
-      let mut has_next = false
-      for i = n - 1; i >= 0; i = i - 1 {
-        if out[i].is_nan() {
-          if has_next {
-            out[i] = next_val
-          } else {
-            out[i] = 0.0
-          }
-        } else {
-          next_val = out[i]
-          has_next = true
-        }
+      let w = if obs.length() > 0 {
+        solve_ridge_col(cur, c, obs, self.alpha)
+      } else {
+        Array::make(m, 0.0)
       }
-    }
-    BackwardFill => {
-      let mut next_val = 0.0
-      let mut has_next = false
-      for i = n - 1; i >= 0; i = i - 1 {
-        if out[i].is_nan() {
-          if has_next {
-            out[i] = next_val
+      for r in mis {
+        let mut pred = w[m - 1]
+        let mut k = 0
+        for col = 0; col < m; col = col + 1 {
+          if col != c {
+            pred = pred + w[k] * cur[r][col]
+            k = k + 1
           }
-        } else {
-          next_val = out[i]
-          has_next = true
         }
+        cur[r][c] = pred
       }
-      let mut last = 0.0
-      let mut seen = false
-      for i = 0; i < n; i = i + 1 {
-        if out[i].is_nan() {
-          out[i] = if seen { last } else { 0.0 }
-        } else {
-          last = out[i]
-          seen = true
-        }
-      }
+      w_all.push(w)
     }
-    LinearInterp => {
-      let mut i = 0
-      while i < n {
-        if !out[i].is_nan() {
-          i = i + 1
-          continue
-        }
-        let left = i - 1
-        let mut right = i
-        while right < n && out[right].is_nan() {
-          right = right + 1
-        }
-        if left >= 0 && right < n {
-          let span = (right - left).to_double()
-          for k = i; k < right; k = k + 1 {
-            let t = (k - left).to_double() / span
-            out[k] = out[left] * (1.0 - t) + out[right] * t
-          }
-        } else if left >= 0 {
-          for k = i; k < right; k = k + 1 {
-            out[k] = out[left]
-          }
-        } else if right < n {
-          for k = i; k < right; k = k + 1 {
-            out[k] = out[right]
-          }
-        } else {
-          for k = i; k < right; k = k + 1 {
-            out[k] = 0.0
-          }
-        }
-        i = right
-      }
-    }
-  }
-  out
-}
-
-///|
-pub impl @ml_spec.Transformer for TimeSeriesImputer with fn fit(self, _x) {
-  self
-}
-
-///|
-pub impl @ml_spec.Transformer for TimeSeriesImputer with fn transform(self, x) {
-  let (n, m, rows) = @spec.to_rows(x)
-  let out : Array[Array[Double]] = []
-  for i = 0; i < n; i = i + 1 {
-    out.push(Array::make(m, 0.0))
-  }
-  for j = 0; j < m; j = j + 1 {
-    let col : Array[Double] = []
-    for i = 0; i < n; i = i + 1 {
-      col.push(rows[i][j])
-    }
-    let filled = fill_series_1d(col, self.mode)
-    for i = 0; i < n; i = i + 1 {
-      out[i][j] = filled[i]
-    }
-  }
-  @spec.from_rows(out)
-}
-
-///|
-pub impl @pipe.FrameTransform for TimeSeriesImputer with fn transform_frame(
-  self,
-  df,
-) {
-  let target_cols = if self.cols.length() > 0 {
-    self.cols
-  } else {
-    df.column_names()
-  }
-  let mut out = df
-  for cname in target_cols {
-    let s = df.column(cname)
-    let raw : Array[Double] = []
-    let mut is_num = false
-    for r = 0; r < s.len(); r = r + 1 {
-      match s.get(r).as_f64() {
-        Some(v) => {
-          raw.push(v)
-          is_num = true
-        }
-        None => raw.push(0.0 / 0.0)
-      }
-    }
-    if is_num {
-      let filled = fill_series_1d(raw, self.mode)
-      out = out.with_column(@col.Series::from_f64(cname, filled))
-    }
-  }
-  out
-}
-
-///|
-pub(all) enum CapTail {
-  Left
-  Right
-  Both
-}
-
-///|
-pub(all) enum CapMethod {
-  Iqr
-  Gaussian
-  Quantile
-}
-
-///|
-fn quantile_sorted(sorted : Array[Double], q : Double) -> Double {
-  let n = sorted.length()
-  if n == 0 {
-    return 0.0
-  }
-  if n == 1 {
-    return sorted[0]
-  }
-  let pos = q * (n - 1).to_double()
-  let lo = pos.floor().to_int()
-  let hi = pos.ceil().to_int()
-  let frac = pos - lo.to_double()
-  sorted[lo] * (1.0 - frac) + sorted[hi] * frac
-}
-
-///|
-/// Tail outlier capper supporting IQR, Gaussian (mean ± fold*std), and Quantile bounds.
-pub struct Winsorizer {
-  capping_method : CapMethod
-  tail : CapTail
-  fold : Double
-  lower : Array[Double]
-  upper : Array[Double]
-  df_cols : Array[String]
-  fitted : Bool
-}
-
-///|
-pub fn Winsorizer::new(
-  capping_method~ : CapMethod = Iqr,
-  tail~ : CapTail = Both,
-  fold~ : Double = 1.5,
-) -> Winsorizer raise @ml_spec.Refused {
-  if fold < 0.0 {
-    raise @ml_spec.Param("Winsorizer fold must be non-negative")
   }
   {
-    capping_method,
-    tail,
-    fold,
-    lower: [],
-    upper: [],
-    df_cols: [],
-    fitted: false,
-  }
-}
-
-///|
-pub fn Winsorizer::lower_caps(self : Winsorizer) -> Array[Double] {
-  self.lower.copy()
-}
-
-///|
-pub fn Winsorizer::upper_caps(self : Winsorizer) -> Array[Double] {
-  self.upper.copy()
-}
-
-///|
-pub fn Winsorizer::feature_names_out(
-  self : Winsorizer,
-  input_names : Array[String],
-) -> Array[String] {
-  let _ = self.fitted
-  input_names.copy()
-}
-
-///|
-fn compute_cap_bounds(
-  vals : Array[Double],
-  capping_method : CapMethod,
-  tail : CapTail,
-  fold : Double,
-) -> (Double, Double) {
-  let clean : Array[Double] = []
-  for v in vals {
-    if !v.is_nan() {
-      clean.push(v)
-    }
-  }
-  if clean.length() == 0 {
-    return (-1.0e308, 1.0e308)
-  }
-  let (raw_lo, raw_hi) = match capping_method {
-    Iqr => {
-      let s = @spec.sorted_floats(clean)
-      let q1 = quantile_sorted(s, 0.25)
-      let q3 = quantile_sorted(s, 0.75)
-      let iqr = q3 - q1
-      (q1 - fold * iqr, q3 + fold * iqr)
-    }
-    Gaussian => {
-      let mut sum = 0.0
-      for v in clean {
-        sum = sum + v
-      }
-      let mu = sum / clean.length().to_double()
-      let mut ss = 0.0
-      for v in clean {
-        let d = v - mu
-        ss = ss + d * d
-      }
-      let sd = Double::sqrt(ss / clean.length().to_double())
-      (mu - fold * sd, mu + fold * sd)
-    }
-    Quantile => {
-      let s = @spec.sorted_floats(clean)
-      let q = if fold > 0.49 { 0.05 } else if fold < 0.0 { 0.0 } else { fold }
-      (quantile_sorted(s, q), quantile_sorted(s, 1.0 - q))
-    }
-  }
-  let lo = match tail {
-    Right => -1.0e308
-    _ => raw_lo
-  }
-  let hi = match tail {
-    Left => 1.0e308
-    _ => raw_hi
-  }
-  (lo, hi)
-}
-
-///|
-fn clamp_val(v : Double, lo : Double, hi : Double) -> Double {
-  if v < lo {
-    lo
-  } else if v > hi {
-    hi
-  } else {
-    v
-  }
-}
-
-///|
-pub impl @ml_spec.Transformer for Winsorizer with fn fit(self, x) {
-  let (n, m, rows) = @spec.to_rows(x)
-  let lower : Array[Double] = []
-  let upper : Array[Double] = []
-  for j = 0; j < m; j = j + 1 {
-    let col : Array[Double] = []
-    for i = 0; i < n; i = i + 1 {
-      col.push(rows[i][j])
-    }
-    let (lo, hi) = compute_cap_bounds(
-      col,
-      self.capping_method,
-      self.tail,
-      self.fold,
-    )
-    lower.push(lo)
-    upper.push(hi)
-  }
-  {
-    capping_method: self.capping_method,
-    tail: self.tail,
-    fold: self.fold,
-    lower,
-    upper,
-    df_cols: [],
+    max_iter: self.max_iter,
+    alpha: self.alpha,
+    means: compute_col_means(orig, n, m),
+    weights: w_all,
     fitted: true,
   }
 }
 
 ///|
-pub impl @ml_spec.Transformer for Winsorizer with fn transform(self, x) {
+pub impl @ml_spec.Transformer for IterativeImputer with fn transform(self, x) {
   if !self.fitted {
-    raise @ml_spec.NotFitted("Winsorizer is not fitted")
+    raise @ml_spec.NotFitted("IterativeImputer is not fitted")
   }
-  let (n, m, rows) = @spec.to_rows(x)
-  if m != self.lower.length() {
-    raise @ml_spec.Shape("Winsorizer column count mismatch")
-  }
-  let out : Array[Array[Double]] = []
-  for i = 0; i < n; i = i + 1 {
-    let row = Array::make(m, 0.0)
-    for j = 0; j < m; j = j + 1 {
-      row[j] = clamp_val(rows[i][j], self.lower[j], self.upper[j])
-    }
-    out.push(row)
-  }
-  @spec.from_rows(out)
-}
-
-///|
-pub impl @spec.FrameTransformer for Winsorizer with fn fit_df(self, df, cols) {
-  let lower : Array[Double] = []
-  let upper : Array[Double] = []
-  for cname in cols {
-    let s = df.column(cname) catch { e => raise @ml_spec.Data(e.message()) }
-    let vals : Array[Double] = []
-    for r = 0; r < s.len(); r = r + 1 {
-      match s.get(r).as_f64() {
-        Some(v) => vals.push(v)
-        None => ()
+  let (n, m, orig) = @spec.to_rows(x)
+  let cur : Array[Array[Double]] = []
+  for r = 0; r < n; r = r + 1 {
+    let row = orig[r].copy()
+    for c = 0; c < m; c = c + 1 {
+      if row[c].is_nan() {
+        row[c] = self.means[c]
       }
     }
-    let (lo, hi) = compute_cap_bounds(
-      vals,
-      self.capping_method,
-      self.tail,
-      self.fold,
-    )
-    lower.push(lo)
-    upper.push(hi)
+    cur.push(row)
   }
-  {
-    capping_method: self.capping_method,
-    tail: self.tail,
-    fold: self.fold,
-    lower,
-    upper,
-    df_cols: cols.copy(),
-    fitted: true,
-  }
-}
-
-///|
-pub impl @spec.FrameTransformer for Winsorizer with fn transform_df(self, df) {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("Winsorizer is not fitted")
-  }
-  let mut out = df
-  for j = 0; j < self.df_cols.length(); j = j + 1 {
-    let cname = self.df_cols[j]
-    let s = df.column(cname) catch { e => raise @ml_spec.Data(e.message()) }
-    let lo = self.lower[j]
-    let hi = self.upper[j]
-    let vals : Array[Double] = []
-    for r = 0; r < s.len(); r = r + 1 {
-      let v = s.get(r).as_f64().unwrap_or(0.0)
-      vals.push(clamp_val(v, lo, hi))
-    }
-    out = out.with_column(@col.Series::from_f64(cname, vals)) catch {
-      e => raise @ml_spec.Data(e.message())
+  for _iter = 0; _iter < self.max_iter; _iter = _iter + 1 {
+    for c = 0; c < m; c = c + 1 {
+      let w = self.weights[c]
+      for r = 0; r < n; r = r + 1 {
+        if orig[r][c].is_nan() {
+          let mut pred = w[m - 1]
+          let mut k = 0
+          for col = 0; col < m; col = col + 1 {
+            if col != c {
+              pred = pred + w[k] * cur[r][col]
+              k = k + 1
+            }
+          }
+          cur[r][c] = pred
+        }
+      }
     }
   }
-  out
-}
-
-///|
-pub impl @pipe.FrameTransform for Winsorizer with fn transform_frame(self, df) {
-  @spec.FrameTransformer::transform_df(self, df) catch {
-    e => raise @col.Broken(e.message())
-  }
-}
-
-///|
-pub impl @ml_spec.AotCompilable for Winsorizer with fn emit_mbt_predict(
-  self,
-  fn_name,
-) {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("Winsorizer is not fitted")
-  }
-  let body = "let lo : Array[Double] = " +
-    @spec.fmt_f64_array(self.lower) +
-    "\n  let hi : Array[Double] = " +
-    @spec.fmt_f64_array(self.upper) +
-    "\n  let mut acc = 0.0\n  for i = 0; i < lo.length() && i < x.length(); i = i + 1 {\n    let v = if x[i] < lo[i] { lo[i] } else if x[i] > hi[i] { hi[i] } else { x[i] }\n    acc = acc + v\n  }\n  acc"
-  @spec.emit_aot_fn(fn_name, body)
-}
-
-///|
-/// Arbitrary user-specified per-column outlier capper `[lower[j], upper[j]]`.
-pub struct ArbitraryOutlierCapper {
-  lower : Array[Double]
-  upper : Array[Double]
-  cols : Array[String]
-}
-
-///|
-pub fn ArbitraryOutlierCapper::new(
-  lower : Array[Double],
-  upper : Array[Double],
-  cols~ : Array[String] = [],
-) -> ArbitraryOutlierCapper raise @ml_spec.Refused {
-  if lower.length() != upper.length() || lower.length() == 0 {
-    raise @ml_spec.Shape("ArbitraryOutlierCapper bound lengths must match")
-  }
-  for i = 0; i < lower.length(); i = i + 1 {
-    if lower[i] > upper[i] {
-      raise @ml_spec.Param("ArbitraryOutlierCapper lower bound exceeds upper")
-    }
-  }
-  { lower: lower.copy(), upper: upper.copy(), cols: cols.copy(), }
-}
-
-///|
-pub impl @ml_spec.Transformer for ArbitraryOutlierCapper with fn fit(self, _x) {
-  self
-}
-
-///|
-pub impl @ml_spec.Transformer for ArbitraryOutlierCapper with fn transform(
-  self,
-  x,
-) {
-  let (n, m, rows) = @spec.to_rows(x)
-  if m != self.lower.length() {
-    raise @ml_spec.Shape("ArbitraryOutlierCapper column count mismatch")
-  }
-  let out : Array[Array[Double]] = []
-  for i = 0; i < n; i = i + 1 {
-    let row = Array::make(m, 0.0)
-    for j = 0; j < m; j = j + 1 {
-      row[j] = clamp_val(rows[i][j], self.lower[j], self.upper[j])
-    }
-    out.push(row)
-  }
-  @spec.from_rows(out)
-}
-
-///|
-pub impl @spec.FrameTransformer for ArbitraryOutlierCapper with fn fit_df(
-  self,
-  _df,
-  cols,
-) {
-  { lower: self.lower.copy(), upper: self.upper.copy(), cols: cols.copy(), }
-}
-
-///|
-pub impl @spec.FrameTransformer for ArbitraryOutlierCapper with fn transform_df(
-  self,
-  df,
-) {
-  if self.cols.length() != self.lower.length() {
-    raise @ml_spec.Shape("ArbitraryOutlierCapper column list mismatch")
-  }
-  let mut out = df
-  for j = 0; j < self.cols.length(); j = j + 1 {
-    let cname = self.cols[j]
-    let s = df.column(cname) catch { e => raise @ml_spec.Data(e.message()) }
-    let lo = self.lower[j]
-    let hi = self.upper[j]
-    let vals : Array[Double] = []
-    for r = 0; r < s.len(); r = r + 1 {
-      vals.push(clamp_val(s.get(r).as_f64().unwrap_or(0.0), lo, hi))
-    }
-    out = out.with_column(@col.Series::from_f64(cname, vals)) catch {
-      e => raise @ml_spec.Data(e.message())
-    }
-  }
-  out
-}
-
-///|
-pub impl @pipe.FrameTransform for ArbitraryOutlierCapper with fn transform_frame(
-  self,
-  df,
-) {
-  @spec.FrameTransformer::transform_df(self, df) catch {
-    e => raise @col.Broken(e.message())
-  }
-}
-
-///|
-pub impl @ml_spec.AotCompilable for ArbitraryOutlierCapper with fn emit_mbt_predict(
-  self,
-  fn_name,
-) {
-  let body = "let lo : Array[Double] = " +
-    @spec.fmt_f64_array(self.lower) +
-    "\n  let hi : Array[Double] = " +
-    @spec.fmt_f64_array(self.upper) +
-    "\n  let mut acc = 0.0\n  for i = 0; i < lo.length() && i < x.length(); i = i + 1 {\n    let v = if x[i] < lo[i] { lo[i] } else if x[i] > hi[i] { hi[i] } else { x[i] }\n    acc = acc + v\n  }\n  acc"
-  @spec.emit_aot_fn(fn_name, body)
+  @spec.from_rows(cur)
 }

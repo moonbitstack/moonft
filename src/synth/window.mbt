@@ -18,7 +18,7 @@ pub fn ts_lag_matrix(
 }
 
 ///|
-/// Summary time-series descriptor (`tsfresh` style: mean, std, slope, abs_change_sum, zero_cross_rate).
+/// Summary time-series descriptor: mean, std, slope, abs_change_sum, zero_cross_rate.
 pub fn ts_stats(series : ArrayView[Double]) -> Array[Double] {
   let n = series.length()
   if n == 0 {
@@ -54,4 +54,71 @@ pub fn ts_stats(series : ArrayView[Double]) -> Array[Double] {
   let slope = if den > 1.0e-12 { num / den } else { 0.0 }
   let zcr_rate = if n > 1 { zcr / (n - 1).to_double() } else { 0.0 }
   [mean, sd, slope, abs_chg, zcr_rate]
+}
+
+///|
+/// Compute dominant FFT power spectral density peak and spectral entropy via `@moonvec/fft`.
+pub fn spectral_features(series : ArrayView[Double]) -> (Double, Double) {
+  let n = series.length()
+  if n < 2 {
+    return (0.0, 0.0)
+  }
+  let spec = @vec_fft.rfft(series.to_owned())
+  let mut tot_p = 0.0
+  let mut max_p = 0.0
+  let powers : Array[Double] = []
+  for i = 1; i < spec.length(); i = i + 1 {
+    let c = spec[i]
+    let p = c.re * c.re + c.im * c.im
+    powers.push(p)
+    tot_p += p
+    if p > max_p {
+      max_p = p
+    }
+  }
+  if tot_p <= 1.0e-15 {
+    return (0.0, 0.0)
+  }
+  let mut entropy = 0.0
+  for p in powers {
+    let prob = p / tot_p
+    if prob > 1.0e-15 {
+      entropy -= prob * @math.ln(prob)
+    }
+  }
+  (max_p / tot_p, entropy)
+}
+
+///|
+/// Rolling window summary extractor producing `[mean, std, min, max]` per window.
+pub fn roll_stats(
+  series : ArrayView[Double],
+  window : Int32,
+) -> Array[Array[Double]] raise @ml_spec.Refused {
+  let n = series.length()
+  if window < 1 || n < window {
+    raise @ml_spec.Shape("roll_stats: invalid window size")
+  }
+  Array::makei(n - window + 1, i => {
+    let mut s = 0.0
+    let mut lo = series[i]
+    let mut hi = series[i]
+    for j = i; j < i + window; j = j + 1 {
+      let v = series[j]
+      s += v
+      if v < lo {
+        lo = v
+      }
+      if v > hi {
+        hi = v
+      }
+    }
+    let mu = s / window.to_double()
+    let mut ss = 0.0
+    for j = i; j < i + window; j = j + 1 {
+      let d = series[j] - mu
+      ss += d * d
+    }
+    [mu, (ss / window.to_double()).sqrt(), lo, hi]
+  })
 }

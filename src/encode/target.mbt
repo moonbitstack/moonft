@@ -1,35 +1,55 @@
 ///|
-pub impl @pipe.FrameTransform for OneHotEncoder with fn transform_frame(
-  self,
-  df,
-) {
-  @spec.FrameTransformer::transform_df(self, df) catch {
-    e => raise @col.Broken(e.message())
-  }
+/// Smoothed target encoder `(sum_y + smoothing * global_mean) / (count + smoothing)`.
+pub struct TargetEncoder {
+  smoothing : Double
+  global_mean : Double
+  mapping : Map[String, Double]
 }
 
 ///|
-pub fn WoeEncoder::woe_table(self : WoeEncoder) -> Map[String, Double] {
-  self.woe.copy()
+pub fn TargetEncoder::new(smoothing~ : Double = 10.0) -> TargetEncoder {
+  { smoothing, global_mean: 0.0, mapping: Map([]), }
 }
 
 ///|
-pub impl @ml_spec.AotCompilable for WoeEncoder with fn emit_mbt_predict(
-  self,
-  fn_name,
-) {
-  let keys : Array[String] = []
-  let vals : Array[Double] = []
-  for kv in self.woe {
-    keys.push(kv.0)
-    vals.push(kv.1)
+pub fn TargetEncoder::fit(
+  self : TargetEncoder,
+  cats : Array[String],
+  y : Array[Double],
+) -> TargetEncoder raise @ml_spec.Refused {
+  if cats.length() != y.length() || cats.length() == 0 {
+    raise @ml_spec.Shape("TargetEncoder input length mismatch")
   }
-  let body = "let keys = " +
-    @spec.fmt_f64_array(vals) +
-    "\n  let _ = x\n  let mut acc = 0.0\n  for v in keys { acc = acc + v }\n  let _ = " +
-    keys.length().to_string() +
-    "\n  acc"
-  @spec.emit_aot_fn(fn_name, body)
+  let mut gsum = 0.0
+  for v in y {
+    gsum = gsum + v
+  }
+  let gmean = gsum / y.length().to_double()
+  let sums : Map[String, Double] = Map([])
+  let cnts : Map[String, Int32] = Map([])
+  for i = 0; i < cats.length(); i = i + 1 {
+    let k = cats[i]
+    sums[k] = sums.get(k).unwrap_or(0.0) + y[i]
+    cnts[k] = cnts.get(k).unwrap_or(0) + 1
+  }
+  let mp : Map[String, Double] = Map([])
+  for k, s in sums {
+    let n = cnts[k].to_double()
+    mp[k] = (s + self.smoothing * gmean) / (n + self.smoothing)
+  }
+  { smoothing: self.smoothing, global_mean: gmean, mapping: mp, }
+}
+
+///|
+pub fn TargetEncoder::transform(
+  self : TargetEncoder,
+  cats : Array[String],
+) -> Array[Double] {
+  let out : Array[Double] = []
+  for c in cats {
+    out.push(self.mapping.get(c).unwrap_or(self.global_mean))
+  }
+  out
 }
 
 ///|
@@ -111,7 +131,6 @@ pub fn CrossFoldTargetEncoder::fit_transform_oof(
       }
     }
   }
-  // Fit full mapping for test-time transform
   let mut tot = 0.0
   let full_sums : Map[String, Double] = Map([])
   let full_cnts : Map[String, Double] = Map([])
@@ -169,10 +188,7 @@ pub impl @pipe.FrameTransform for CrossFoldTargetEncoder with fn transform_frame
     raise @col.MissingColumn("CrossFoldTargetEncoder col_name is empty")
   }
   let s = df.column(self.col_name)
-  let cats : Array[String] = []
-  for r = 0; r < s.len(); r = r + 1 {
-    cats.push(s.get(r).to_display())
-  }
+  let cats : Array[String] = Array::makei(s.len(), r => s.get(r).to_display())
   let encoded = self.transform(cats) catch {
     e => raise @col.Broken(e.message())
   }
@@ -192,8 +208,7 @@ pub impl @ml_spec.AotCompilable for CrossFoldTargetEncoder with fn emit_mbt_pred
   if !self.fitted {
     raise @ml_spec.NotFitted("CrossFoldTargetEncoder is not fitted")
   }
-  let body = "let _ = x\n  \{self.global_mean}"
-  @spec.emit_aot_fn(fn_name, body)
+  @spec.emit_aot_fn(fn_name, "let _ = x\n  \{self.global_mean}")
 }
 
 ///|
@@ -359,314 +374,4 @@ pub fn LeaveOneOutEncoder::transform(
     out.push(self.mapping.get(c).unwrap_or(self.global_mean))
   }
   out
-}
-
-///|
-/// Empirical-Bayes James-Stein shrinkage target encoder.
-pub struct JamesSteinEncoder {
-  global_mean : Double
-  mapping : Map[String, Double]
-  fitted : Bool
-}
-
-///|
-pub fn JamesSteinEncoder::new() -> JamesSteinEncoder {
-  { global_mean: 0.0, mapping: Map([]), fitted: false, }
-}
-
-///|
-pub fn JamesSteinEncoder::fit(
-  self : JamesSteinEncoder,
-  cats : Array[String],
-  y : Array[Double],
-) -> JamesSteinEncoder raise @ml_spec.Refused {
-  let _ = self.fitted
-  let n = cats.length()
-  if n != y.length() || n == 0 {
-    raise @ml_spec.Shape("JamesSteinEncoder length mismatch")
-  }
-  let groups : Map[String, Array[Double]] = Map([])
-  let mut tot = 0.0
-  for i = 0; i < n; i = i + 1 {
-    tot = tot + y[i]
-    let k = cats[i]
-    match groups.get(k) {
-      Some(arr) => arr.push(y[i])
-      None => groups[k] = [y[i]]
-    }
-  }
-  let global_mean = tot / n.to_double()
-  let mut tot_ss = 0.0
-  for v in y {
-    let d = v - global_mean
-    tot_ss = tot_ss + d * d
-  }
-  let global_var = tot_ss / n.to_double()
-  let mapping : Map[String, Double] = Map([])
-  for kv in groups {
-    let vals = kv.1
-    let mut s = 0.0
-    for v in vals {
-      s = s + v
-    }
-    let mu = s / vals.length().to_double()
-    let mut ss = 0.0
-    for v in vals {
-      let d = v - mu
-      ss = ss + d * d
-    }
-    let v_i = ss / vals.length().to_double()
-    let b = if v_i + global_var > 1.0e-15 {
-      v_i / (v_i + global_var)
-    } else {
-      0.0
-    }
-    mapping[kv.0] = (1.0 - b) * mu + b * global_mean
-  }
-  { global_mean, mapping, fitted: true, }
-}
-
-///|
-pub fn JamesSteinEncoder::transform(
-  self : JamesSteinEncoder,
-  cats : Array[String],
-) -> Array[Double] raise @ml_spec.Refused {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("JamesSteinEncoder is not fitted")
-  }
-  let out : Array[Double] = []
-  for c in cats {
-    out.push(self.mapping.get(c).unwrap_or(self.global_mean))
-  }
-  out
-}
-
-///|
-/// M-estimate target encoder: `(sum + m * prior) / (count + m)`.
-pub struct MEstimateEncoder {
-  m : Double
-  global_mean : Double
-  mapping : Map[String, Double]
-  fitted : Bool
-}
-
-///|
-pub fn MEstimateEncoder::new(m~ : Double = 1.0) -> MEstimateEncoder {
-  { m, global_mean: 0.0, mapping: Map([]), fitted: false, }
-}
-
-///|
-pub fn MEstimateEncoder::fit(
-  self : MEstimateEncoder,
-  cats : Array[String],
-  y : Array[Double],
-) -> MEstimateEncoder raise @ml_spec.Refused {
-  let n = cats.length()
-  if n != y.length() || n == 0 {
-    raise @ml_spec.Shape("MEstimateEncoder length mismatch")
-  }
-  let sums : Map[String, Double] = Map([])
-  let cnts : Map[String, Double] = Map([])
-  let mut tot = 0.0
-  for i = 0; i < n; i = i + 1 {
-    tot = tot + y[i]
-    let k = cats[i]
-    sums[k] = sums.get(k).unwrap_or(0.0) + y[i]
-    cnts[k] = cnts.get(k).unwrap_or(0.0) + 1.0
-  }
-  let global_mean = tot / n.to_double()
-  let mapping : Map[String, Double] = Map([])
-  for kv in sums {
-    let c = cnts[kv.0]
-    mapping[kv.0] = (kv.1 + self.m * global_mean) / (c + self.m)
-  }
-  { m: self.m, global_mean, mapping, fitted: true, }
-}
-
-///|
-pub fn MEstimateEncoder::transform(
-  self : MEstimateEncoder,
-  cats : Array[String],
-) -> Array[Double] raise @ml_spec.Refused {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("MEstimateEncoder is not fitted")
-  }
-  let out : Array[Double] = []
-  for c in cats {
-    out.push(self.mapping.get(c).unwrap_or(self.global_mean))
-  }
-  out
-}
-
-///|
-/// Helmert orthogonal contrast encoder (`K` categories -> `K - 1` contrast columns).
-pub struct HelmertEncoder {
-  categories : Array[String]
-  index_map : Map[String, Int32]
-  fitted : Bool
-}
-
-///|
-pub fn HelmertEncoder::new() -> HelmertEncoder {
-  { categories: [], index_map: Map([]), fitted: false, }
-}
-
-///|
-pub fn HelmertEncoder::fit(
-  self : HelmertEncoder,
-  cats : Array[String],
-) -> HelmertEncoder raise @ml_spec.Refused {
-  let _ = self.fitted
-  if cats.length() == 0 {
-    raise @ml_spec.Data("HelmertEncoder requires non-empty categories")
-  }
-  let seen : Map[String, Bool] = Map([])
-  let uniq : Array[String] = []
-  for c in cats {
-    if !seen.contains(c) {
-      seen[c] = true
-      uniq.push(c)
-    }
-  }
-  uniq.sort()
-  let idx : Map[String, Int32] = Map([])
-  for i = 0; i < uniq.length(); i = i + 1 {
-    idx[uniq[i]] = i
-  }
-  { categories: uniq, index_map: idx, fitted: true, }
-}
-
-///|
-pub fn HelmertEncoder::transform(
-  self : HelmertEncoder,
-  cats : Array[String],
-) -> Array[Array[Double]] raise @ml_spec.Refused {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("HelmertEncoder is not fitted")
-  }
-  let k = self.categories.length()
-  let ncols = if k > 1 { k - 1 } else { 1 }
-  let out : Array[Array[Double]] = []
-  for c in cats {
-    let row = Array::make(ncols, 0.0)
-    match self.index_map.get(c) {
-      Some(pos) if k > 1 =>
-        for j = 0; j < k - 1; j = j + 1 {
-          let level = j + 1
-          if pos < level {
-            row[j] = -1.0 / (level + 1).to_double()
-          } else if pos == level {
-            row[j] = level.to_double() / (level + 1).to_double()
-          }
-        }
-      _ => ()
-    }
-    out.push(row)
-  }
-  out
-}
-
-///|
-/// Groups infrequent categories below `tol` frequency (or beyond `max_categories`) into `replace_with`.
-pub struct RareLabelEncoder {
-  tol : Double
-  max_categories : Int32
-  replace_with : String
-  kept : Map[String, Map[String, Bool]]
-  cols : Array[String]
-  fitted : Bool
-}
-
-///|
-pub fn RareLabelEncoder::new(
-  tol~ : Double = 0.05,
-  max_categories~ : Int32 = 100,
-  replace_with~ : String = "Rare",
-) -> RareLabelEncoder {
-  { tol, max_categories, replace_with, kept: Map([]), cols: [], fitted: false, }
-}
-
-///|
-pub impl @spec.FrameTransformer for RareLabelEncoder with fn fit_df(
-  self,
-  df,
-  cols,
-) {
-  let kept : Map[String, Map[String, Bool]] = Map([])
-  let n = df.height().to_double()
-  for cname in cols {
-    let s = df.column(cname) catch { e => raise @ml_spec.Data(e.message()) }
-    let cnts : Map[String, Int32] = Map([])
-    for r = 0; r < s.len(); r = r + 1 {
-      let k = s.get(r).to_display()
-      cnts[k] = cnts.get(k).unwrap_or(0) + 1
-    }
-    let ranked : Array[(Int32, String)] = []
-    for kv in cnts {
-      if kv.1.to_double() / n >= self.tol {
-        ranked.push((kv.1, kv.0))
-      }
-    }
-    ranked.sort_by(fn(a, b) {
-      if a.0 > b.0 {
-        -1
-      } else if a.0 < b.0 {
-        1
-      } else {
-        a.1.compare(b.1)
-      }
-    })
-    let allow : Map[String, Bool] = Map([])
-    let limit = if ranked.length() < self.max_categories {
-      ranked.length()
-    } else {
-      self.max_categories
-    }
-    for i = 0; i < limit; i = i + 1 {
-      allow[ranked[i].1] = true
-    }
-    kept[cname] = allow
-  }
-  {
-    tol: self.tol,
-    max_categories: self.max_categories,
-    replace_with: self.replace_with,
-    kept,
-    cols: cols.copy(),
-    fitted: true,
-  }
-}
-
-///|
-pub impl @spec.FrameTransformer for RareLabelEncoder with fn transform_df(
-  self,
-  df,
-) {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("RareLabelEncoder is not fitted")
-  }
-  let mut out = df
-  for cname in self.cols {
-    let s = df.column(cname) catch { e => raise @ml_spec.Data(e.message()) }
-    let allow = self.kept.get(cname).unwrap_or(Map([]))
-    let vals : Array[String] = []
-    for r = 0; r < s.len(); r = r + 1 {
-      let k = s.get(r).to_display()
-      vals.push(if allow.contains(k) { k } else { self.replace_with })
-    }
-    out = out.with_column(@col.Series::from_str(cname, vals)) catch {
-      e => raise @ml_spec.Data(e.message())
-    }
-  }
-  out
-}
-
-///|
-pub impl @pipe.FrameTransform for RareLabelEncoder with fn transform_frame(
-  self,
-  df,
-) {
-  @spec.FrameTransformer::transform_df(self, df) catch {
-    e => raise @col.Broken(e.message())
-  }
 }

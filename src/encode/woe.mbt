@@ -1,268 +1,5 @@
 ///|
-/// One-hot encoder for integer-coded `NDArray` columns and string/categorical `DataFrame` columns.
-pub struct OneHotEncoder {
-  drop_first : Bool
-  handle_unknown_ignore : Bool
-  categories : Array[Array[Double]]
-  df_categories : Map[String, Array[String]]
-  df_cols : Array[String]
-  fitted : Bool
-}
-
-///|
-pub fn OneHotEncoder::new(
-  drop_first~ : Bool = false,
-  handle_unknown_ignore~ : Bool = true,
-) -> OneHotEncoder {
-  {
-    drop_first,
-    handle_unknown_ignore,
-    categories: [],
-    df_categories: Map([]),
-    df_cols: [],
-    fitted: false,
-  }
-}
-
-///|
-pub fn OneHotEncoder::categories(self : OneHotEncoder) -> Array[Array[Double]] {
-  self.categories.copy()
-}
-
-///|
-pub impl @ml_spec.Transformer for OneHotEncoder with fn fit(self, x) {
-  let (n, m, rows) = @spec.to_rows(x)
-  let cats : Array[Array[Double]] = []
-  for j = 0; j < m; j = j + 1 {
-    let seen : Map[String, Double] = Map([])
-    let vals : Array[Double] = []
-    for i = 0; i < n; i = i + 1 {
-      let v = rows[i][j]
-      if !v.is_nan() {
-        let k = "\{v}"
-        if !seen.contains(k) {
-          seen[k] = v
-          vals.push(v)
-        }
-      }
-    }
-    vals.sort()
-    cats.push(vals)
-  }
-  {
-    drop_first: self.drop_first,
-    handle_unknown_ignore: self.handle_unknown_ignore,
-    categories: cats,
-    df_categories: Map([]),
-    df_cols: [],
-    fitted: true,
-  }
-}
-
-///|
-pub impl @ml_spec.Transformer for OneHotEncoder with fn transform(self, x) {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("OneHotEncoder is not fitted")
-  }
-  let (n, m, rows) = @spec.to_rows(x)
-  if m != self.categories.length() {
-    raise @ml_spec.Shape("OneHotEncoder column count mismatch")
-  }
-  let out : Array[Array[Double]] = []
-  let start_idx = if self.drop_first { 1 } else { 0 }
-  for i = 0; i < n; i = i + 1 {
-    let row : Array[Double] = []
-    for j = 0; j < m; j = j + 1 {
-      let cats = self.categories[j]
-      let mut found = false
-      for c = start_idx; c < cats.length(); c = c + 1 {
-        if (rows[i][j] - cats[c]).abs() < 1.0e-12 {
-          row.push(1.0)
-          found = true
-        } else {
-          row.push(0.0)
-        }
-      }
-      if !found && self.drop_first && cats.length() > 0 {
-        if (rows[i][j] - cats[0]).abs() < 1.0e-12 {
-          found = true
-        }
-      }
-      if !found && !self.handle_unknown_ignore {
-        raise @ml_spec.Data("unknown category encountered in OneHotEncoder")
-      }
-    }
-    out.push(row)
-  }
-  @spec.from_rows(out)
-}
-
-///|
-pub impl @spec.FrameTransformer for OneHotEncoder with fn fit_df(self, df, cols) {
-  let df_cats : Map[String, Array[String]] = Map([])
-  for cname in cols {
-    let s = df.column(cname) catch {
-      _ => raise @ml_spec.Data("missing column \{cname}")
-    }
-    let seen : Map[String, Bool] = Map([])
-    let vals : Array[String] = []
-    for r = 0; r < s.len(); r = r + 1 {
-      let key = s.get(r).to_display()
-      if !seen.contains(key) {
-        seen[key] = true
-        vals.push(key)
-      }
-    }
-    vals.sort()
-    df_cats[cname] = vals
-  }
-  {
-    drop_first: self.drop_first,
-    handle_unknown_ignore: self.handle_unknown_ignore,
-    categories: [],
-    df_categories: df_cats,
-    df_cols: cols.copy(),
-    fitted: true,
-  }
-}
-
-///|
-pub impl @spec.FrameTransformer for OneHotEncoder with fn transform_df(self, df) {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("OneHotEncoder is not fitted")
-  }
-  let mut out = df
-  let start_idx = if self.drop_first { 1 } else { 0 }
-  for cname in self.df_cols {
-    let s = df.column(cname) catch {
-      _ => raise @ml_spec.Data("missing column \{cname}")
-    }
-    let cats = self.df_categories[cname]
-    for c = start_idx; c < cats.length(); c = c + 1 {
-      let cat = cats[c]
-      let col_vals : Array[Double] = []
-      for r = 0; r < s.len(); r = r + 1 {
-        col_vals.push(if s.get(r).to_display() == cat { 1.0 } else { 0.0 })
-      }
-      out = out.with_column(@col.Series::from_f64("\{cname}_\{cat}", col_vals)) catch {
-        _ => raise @ml_spec.Data("failed to add column \{cname}_\{cat}")
-      }
-    }
-  }
-  out
-}
-
-///|
-/// Ordinal integer encoder (`0, 1, ..., K-1`; `-1.0` for unknown).
-pub struct OrdinalEncoder {
-  categories : Array[Array[Double]]
-  fitted : Bool
-}
-
-///|
-pub fn OrdinalEncoder::new() -> OrdinalEncoder {
-  { categories: [], fitted: false, }
-}
-
-///|
-pub impl @ml_spec.Transformer for OrdinalEncoder with fn fit(_self, x) {
-  let (n, m, rows) = @spec.to_rows(x)
-  let cats : Array[Array[Double]] = []
-  for j = 0; j < m; j = j + 1 {
-    let seen : Map[String, Double] = Map([])
-    let vals : Array[Double] = []
-    for i = 0; i < n; i = i + 1 {
-      let v = rows[i][j]
-      let k = "\{v}"
-      if !seen.contains(k) {
-        seen[k] = v
-        vals.push(v)
-      }
-    }
-    vals.sort()
-    cats.push(vals)
-  }
-  { categories: cats, fitted: true, }
-}
-
-///|
-pub impl @ml_spec.Transformer for OrdinalEncoder with fn transform(self, x) {
-  if !self.fitted {
-    raise @ml_spec.NotFitted("OrdinalEncoder is not fitted")
-  }
-  let (n, m, rows) = @spec.to_rows(x)
-  for i = 0; i < n; i = i + 1 {
-    for j = 0; j < m; j = j + 1 {
-      let cats = self.categories[j]
-      let mut idx = -1.0
-      for c = 0; c < cats.length(); c = c + 1 {
-        if (rows[i][j] - cats[c]).abs() < 1.0e-12 {
-          idx = c.to_double()
-          break
-        }
-      }
-      rows[i][j] = idx
-    }
-  }
-  @spec.from_rows(rows)
-}
-
-///|
-/// Smoothed target encoder `(sum_y + smoothing * global_mean) / (count + smoothing)`.
-pub struct TargetEncoder {
-  smoothing : Double
-  global_mean : Double
-  mapping : Map[String, Double]
-}
-
-///|
-pub fn TargetEncoder::new(smoothing~ : Double = 10.0) -> TargetEncoder {
-  { smoothing, global_mean: 0.0, mapping: Map([]), }
-}
-
-///|
-pub fn TargetEncoder::fit(
-  self : TargetEncoder,
-  cats : Array[String],
-  y : Array[Double],
-) -> TargetEncoder raise @ml_spec.Refused {
-  if cats.length() != y.length() || cats.length() == 0 {
-    raise @ml_spec.Shape("TargetEncoder input length mismatch")
-  }
-  let mut gsum = 0.0
-  for v in y {
-    gsum = gsum + v
-  }
-  let gmean = gsum / y.length().to_double()
-  let sums : Map[String, Double] = Map([])
-  let cnts : Map[String, Int32] = Map([])
-  for i = 0; i < cats.length(); i = i + 1 {
-    let k = cats[i]
-    sums[k] = sums.get(k).unwrap_or(0.0) + y[i]
-    cnts[k] = cnts.get(k).unwrap_or(0) + 1
-  }
-  let mp : Map[String, Double] = Map([])
-  for k, s in sums {
-    let n = cnts[k].to_double()
-    mp[k] = (s + self.smoothing * gmean) / (n + self.smoothing)
-  }
-  { smoothing: self.smoothing, global_mean: gmean, mapping: mp, }
-}
-
-///|
-pub fn TargetEncoder::transform(
-  self : TargetEncoder,
-  cats : Array[String],
-) -> Array[Double] {
-  let out : Array[Double] = []
-  for c in cats {
-    out.push(self.mapping.get(c).unwrap_or(self.global_mean))
-  }
-  out
-}
-
-///|
-/// Weight-of-Evidence (`ln(%non_events / %events)`) and Information Value encoder for binary targets.
+/// Weight-of-Evidence (`ln(%events / %non_events)`) and Information Value encoder for binary targets.
 pub struct WoeEncoder {
   reg : Double
   woe : Map[String, Double]
@@ -277,6 +14,11 @@ pub fn WoeEncoder::new(reg~ : Double = 0.5) -> WoeEncoder {
 ///|
 pub fn WoeEncoder::information_value(self : WoeEncoder) -> Double {
   self.iv
+}
+
+///|
+pub fn WoeEncoder::woe_table(self : WoeEncoder) -> Map[String, Double] {
+  self.woe.copy()
 }
 
 ///|
@@ -331,107 +73,136 @@ pub fn WoeEncoder::transform(
 }
 
 ///|
-/// Ordered CatBoost target encoder eliminating target leakage on training rows.
-pub struct CatBoostEncoder {
-  prior_weight : Double
-}
-
-///|
-pub fn CatBoostEncoder::new(prior_weight~ : Double = 1.0) -> CatBoostEncoder {
-  { prior_weight, }
-}
-
-///|
-pub fn CatBoostEncoder::fit_transform_ordered(
-  self : CatBoostEncoder,
-  cats : Array[String],
-  y : Array[Double],
-) -> Array[Double] raise @ml_spec.Refused {
-  if cats.length() != y.length() || cats.length() == 0 {
-    raise @ml_spec.Shape("CatBoostEncoder length mismatch")
+pub impl @ml_spec.AotCompilable for WoeEncoder with fn emit_mbt_predict(
+  self,
+  fn_name,
+) {
+  let vals : Array[Double] = []
+  for kv in self.woe {
+    vals.push(kv.1)
   }
-  let mut gsum = 0.0
-  for v in y {
-    gsum = gsum + v
-  }
-  let prior = gsum / y.length().to_double()
-  let cum_sum : Map[String, Double] = Map([])
-  let cum_cnt : Map[String, Double] = Map([])
-  let out : Array[Double] = []
-  for i = 0; i < cats.length(); i = i + 1 {
-    let k = cats[i]
-    let s = cum_sum.get(k).unwrap_or(0.0)
-    let c = cum_cnt.get(k).unwrap_or(0.0)
-    out.push((s + self.prior_weight * prior) / (c + self.prior_weight))
-    cum_sum[k] = s + y[i]
-    cum_cnt[k] = c + 1.0
-  }
-  out
+  let body = "let table = " +
+    @spec.fmt_f64_array(vals) +
+    "\n  let _ = x\n  let mut acc = 0.0\n  for v in table { acc = acc + v }\n  acc"
+  @spec.emit_aot_fn(fn_name, body)
 }
 
 ///|
-/// Signed feature-hashing encoder projecting arbitrary categories into `n_components` columns.
-pub struct HashingEncoder {
-  n_components : Int32
+/// Monotonic optimal WOE bin result.
+pub(all) struct OptBinResult {
+  edges : Array[Double]
+  event_rates : Array[Double]
+  woes : Array[Double]
+  iv : Double
 }
 
 ///|
-pub fn HashingEncoder::new(
-  n_components~ : Int32 = 8,
-) -> HashingEncoder raise @ml_spec.Refused {
-  if n_components <= 0 {
-    raise @ml_spec.Param("n_components must be positive")
-  }
-  { n_components, }
-}
-
-///|
-fn fnv1a_hash(s : String) -> UInt64 {
-  let mut h = 14695981039346656037UL
-  for ch in s {
-    h = h ^ ch.to_int().to_int64().reinterpret_as_uint64()
-    h = h * 1099511628211UL
-  }
-  h
-}
-
-///|
-pub fn HashingEncoder::transform_strings(
-  self : HashingEncoder,
-  cats : Array[String],
-) -> Array[Array[Double]] {
-  let out : Array[Array[Double]] = []
-  let nc = self.n_components.to_int64().reinterpret_as_uint64()
-  for c in cats {
-    let row = Array::make(self.n_components, 0.0)
-    let h = fnv1a_hash(c)
-    let bucket = (h % nc).to_int()
-    let sign = if ((h >> 63) & 1UL) == 0UL { 1.0 } else { -1.0 }
-    row[bucket] = sign
-    out.push(row)
-  }
-  out
-}
-
-///|
-pub impl @ml_spec.Transformer for HashingEncoder with fn fit(self, _x) {
-  self
-}
-
-///|
-pub impl @ml_spec.Transformer for HashingEncoder with fn transform(self, x) {
-  let (n, m, rows) = @spec.to_rows(x)
-  let out : Array[Array[Double]] = []
-  let nc = self.n_components.to_int64().reinterpret_as_uint64()
-  for i = 0; i < n; i = i + 1 {
-    let row = Array::make(self.n_components, 0.0)
-    for j = 0; j < m; j = j + 1 {
-      let h = fnv1a_hash("\{j}:\{rows[i][j]}")
-      let bucket = (h % nc).to_int()
-      let sign = if ((h >> 63) & 1UL) == 0UL { 1.0 } else { -1.0 }
-      row[bucket] = row[bucket] + sign
+fn pava_merge(
+  pos : Array[Double],
+  neg : Array[Double],
+  maxs : Array[Double],
+  increasing : Bool,
+) -> (Array[Double], Array[Double], Array[Double]) {
+  let bp : Array[Double] = []
+  let bn : Array[Double] = []
+  let bm : Array[Double] = []
+  for i = 0; i < pos.length(); i = i + 1 {
+    bp.push(pos[i])
+    bn.push(neg[i])
+    bm.push(maxs[i])
+    while bp.length() >= 2 {
+      let m = bp.length()
+      let r0 = bp[m - 2] / (bp[m - 2] + bn[m - 2]).max(1.0)
+      let r1 = bp[m - 1] / (bp[m - 1] + bn[m - 1]).max(1.0)
+      let bad = if increasing { r0 > r1 } else { r0 < r1 }
+      if bad {
+        let pl = bp.pop().unwrap()
+        let nl = bn.pop().unwrap()
+        let ml = bm.pop().unwrap()
+        bp[m - 2] += pl
+        bn[m - 2] += nl
+        bm[m - 2] = ml
+      } else {
+        break
+      }
     }
-    out.push(row)
   }
-  @spec.from_rows(out)
+  (bp, bn, bm)
+}
+
+///|
+fn build_bin_result(
+  bp : Array[Double],
+  bn : Array[Double],
+  bm : Array[Double],
+  tot_pos : Double,
+  tot_neg : Double,
+) -> OptBinResult {
+  let edges : Array[Double] = []
+  let event_rates : Array[Double] = []
+  let woes : Array[Double] = []
+  let mut iv = 0.0
+  let eps = 0.5
+  let tp = (tot_pos + eps * bp.length().to_double()).max(1.0)
+  let tn = (tot_neg + eps * bn.length().to_double()).max(1.0)
+  for b = 0; b < bp.length(); b = b + 1 {
+    if b + 1 < bp.length() {
+      edges.push(bm[b])
+    }
+    let cnt = (bp[b] + bn[b]).max(1.0)
+    event_rates.push(bp[b] / cnt)
+    let dp = (bp[b] + eps) / tp
+    let dn = (bn[b] + eps) / tn
+    let w = @math.ln(dp / dn)
+    woes.push(w)
+    iv += (dp - dn) * w
+  }
+  { edges, event_rates, woes, iv, }
+}
+
+///|
+/// Fit a strictly monotone WOE optimal binning via PAVA adjacent-violator merging.
+pub fn opt_bin_monotone(
+  xs : ArrayView[Double],
+  ys : ArrayView[Int32],
+  n_prebins~ : Int32 = 5,
+  increasing~ : Bool = true,
+) -> OptBinResult raise @ml_spec.Refused {
+  let n = xs.length()
+  if n == 0 || ys.length() != n || n_prebins < 2 {
+    raise @ml_spec.Param("opt_bin_monotone: invalid inputs")
+  }
+  let pairs : Array[(Double, Int32)] = Array::makei(n, i => (xs[i], ys[i]))
+  pairs.sort_by((a, b) => a.0.compare(b.0))
+  let mut tot_pos = 0.0
+  let mut tot_neg = 0.0
+  for p in pairs {
+    if p.1 == 1 {
+      tot_pos += 1.0
+    } else {
+      tot_neg += 1.0
+    }
+  }
+  let bp : Array[Double] = []
+  let bn : Array[Double] = []
+  let bm : Array[Double] = []
+  let k = if n_prebins < n { n_prebins } else { n }
+  for b = 0; b < k; b = b + 1 {
+    let lo = b * n / k
+    let hi = (b + 1) * n / k
+    let mut p = 0.0
+    let mut ng = 0.0
+    for i = lo; i < hi; i = i + 1 {
+      if pairs[i].1 == 1 {
+        p += 1.0
+      } else {
+        ng += 1.0
+      }
+    }
+    bp.push(p)
+    bn.push(ng)
+    bm.push(pairs[hi - 1].0)
+  }
+  let (mp, mn, mm) = pava_merge(bp, bn, bm, increasing)
+  build_bin_result(mp, mn, mm, tot_pos, tot_neg)
 }

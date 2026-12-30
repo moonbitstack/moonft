@@ -13,7 +13,7 @@ Matrix stages implement `@moonml/spec.Transformer`, dataframe stages implement `
 | `encode` | `OneHotEncoder`, `OrdinalEncoder`, `TargetEncoder`, `CrossFoldTargetEncoder`, `OrderedTargetEncoder`, `LeaveOneOutEncoder`, `JamesSteinEncoder`, `MEstimateEncoder`, `HelmertEncoder`, `WoeEncoder`, `CatBoostEncoder`, `HashingEncoder`, `RareLabelEncoder` |
 | `scale` | `StandardScaler`, `MinMaxScaler`, `RobustScaler`, `QuantileTransformer`, `PowerTransformer`, `KBinsDiscretizer`, `DecisionTreeDiscretizer`, `ArbitraryDiscretizer`, `CyclicalFeatures` |
 | `synth` | `PolynomialFeatures`, `EntitySet`, `DeepFeatureSynthesis` (`DfsAgg`, `FeatureLineage`, `DfsResult`, `cutoff_time`), `SymbolicFeatureBuilder` |
-| `select` | `VarianceThreshold`, `CorrelationFilter`, `SmartCorrelatedSelection`, `AnovaFSelector`, `Chi2Selector`, `DropHighPsiFeatures`, `MutualInfoSelector`, `L1Selector`, `RfeSelector`, `BorutaSelector` |
+| `select` | `VarThresh`, `CorrelationFilter`, `SmartCorrelatedSelection`, `AnovaFSelector`, `Chi2Selector`, `DropHighPsiFeatures`, `MutualInfoSelector`, `L1Selector`, `RfeSelector`, `BorutaSelector` |
 | `laws` | Formally proved invariants checked with `moon prove` |
 
 ## Quick Start
@@ -23,7 +23,7 @@ test "readme quick start" {
   let x = @moonft.from_rows([[1.0, 10.0], [2.0, 20.0], [4.0, 30.0]])
   let pipe = @moonft.FeaturePipeline::new([
     @moonft.stage(@moonft.MinMaxScaler::new()),
-    @moonft.stage(@moonft.VarianceThreshold::new()),
+    @moonft.stage(@moonft.VarThresh::new()),
   ])
   let fitted = @moonft.Transformer::fit(pipe, x)
   let out = @moonft.Transformer::transform(fitted, x)

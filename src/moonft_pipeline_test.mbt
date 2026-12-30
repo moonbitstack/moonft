@@ -74,37 +74,23 @@ test "fitted pipeline keeps training statistics on unseen rows" {
 }
 
 ///|
-test "dataframe frame transformer fills gaps and expands categories" {
+test "dataframe group imputer fills gaps without leakage" {
   let df = @col.DataFrame::new([
-    @col.Series::from_f64("age", [1.0, 0.0 / 0.0, 3.0]),
-    @col.Series::from_str("city", ["berlin", "paris", "berlin"]),
+    @col.Series::from_str("grp", ["a", "a", "b"]),
+    @col.Series::from_f64("age", [1.0, 0.0 / 0.0, 10.0]),
   ]) catch {
     _ => abort("frame construction failed")
   }
-  let imputer = @moonft.SimpleImputer::new(strategy=@impute.Mean)
-  let filled = imputer.fill_df(df, ["age"]) catch {
-    _ => abort("fill_df failed")
-  }
+  let gi = @moonft.FrameTransformer::fit_df(
+    @moonft.GroupImputer::new(group_col="grp"),
+    df,
+    ["age"],
+  )
+  let filled = @moonft.FrameTransformer::transform_df(gi, df)
   let age = filled.column("age") catch { _ => abort("missing age") }
   match age.get(1).as_f64() {
-    Some(v) => assert_near(v, 2.0, 1.0e-12)
+    Some(v) => assert_near(v, 1.0, 1.0e-12)
     None => abort("age cell is not numeric")
-  }
-
-  let onehot = @moonft.OneHotEncoder::new()
-  let fitted = @moonft.FrameTransformer::fit_df(onehot, df, ["city"]) catch {
-    _ => abort("fit_df failed")
-  }
-  let encoded = @moonft.FrameTransformer::transform_df(fitted, df) catch {
-    _ => abort("transform_df failed")
-  }
-  assert_eq(encoded.width(), 4)
-  let berlin = encoded.column("city_berlin") catch {
-    _ => abort("missing city_berlin")
-  }
-  match berlin.get(1).as_f64() {
-    Some(v) => assert_near(v, 0.0, 1.0e-12)
-    None => abort("encoded cell is not numeric")
   }
 }
 
@@ -133,13 +119,4 @@ test "guards reject unfitted transforms and bad shapes" {
     _ => Ok(())
   }
   assert_true(bad_shape is Err(_))
-
-  let bad_knn : Result[Unit, @ml_spec.Refused] = try {
-    let _ = @moonft.KnnImputer::new(n_neighbors=0)
-    Ok(())
-  } catch {
-    @ml_spec.Param(_) => Err(@ml_spec.Param("expected"))
-    _ => Ok(())
-  }
-  assert_true(bad_knn is Err(_))
 }

@@ -4,6 +4,6 @@ import {
   "moonbitstack/moondata/col",
   "moonbitstack/moondata/dataset",
   "moonbitstack/moonft/spec",
-  "moonbitstack/moongraph",
   "moonbitstack/moonml/spec" @ml_spec,
+  "moonbitstack/moonvec/fft" @vec_fft,
 }

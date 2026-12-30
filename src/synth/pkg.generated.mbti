@@ -5,12 +5,23 @@ import {
   "moonbitlang/core/debug",
   "moonbitstack/moondata/col",
   "moonbitstack/moondata/dataset",
-  "moonbitstack/moongraph",
   "moonbitstack/moonml/spec",
   "moonbitstack/moonvec",
 }
 
 // Values
+pub fn catch22_features(ArrayView[Double]) -> Array[Double]
+
+pub fn haar_energy(ArrayView[Double]) -> (Double, Double)
+
+pub fn levy_area(ArrayView[Double], Int32, Int32, Int32) -> Double
+
+pub fn path_signature_2(Array[Array[Double]]) -> Array[Double] raise @spec.Refused
+
+pub fn roll_stats(ArrayView[Double], Int32) -> Array[Array[Double]] raise @spec.Refused
+
+pub fn spectral_features(ArrayView[Double]) -> (Double, Double)
+
 pub fn ts_lag_matrix(ArrayView[Double], Int32) -> Array[Array[Double]] raise @spec.Refused
 
 pub fn ts_stats(ArrayView[Double]) -> Array[Double]
@@ -18,14 +29,15 @@ pub fn ts_stats(ArrayView[Double]) -> Array[Double]
 // Errors
 
 // Types and methods
-pub(all) enum AggKind {
-  Sum
-  Mean
-  Max
-  Min
-  Count
-  Std
+pub struct AggJoiner {
+  main_key : String
+  aux_key : String
+  value_cols : Array[String]
+  aggs : Array[DfsAgg]
+  time_col : String?
 }
+pub fn AggJoiner::new(main_key~ : String, aux_key~ : String, Array[String], aggs? : Array[DfsAgg], time_col? : String) -> Self
+pub fn AggJoiner::transform(Self, @col.DataFrame, @col.DataFrame) -> @col.DataFrame raise @spec.Refused
 
 pub struct DeepFeatureSynthesis {
   agg_primitives : Array[DfsAgg]
@@ -45,6 +57,7 @@ pub(all) enum DfsAgg {
   Min
   Count
   NUnique
+  Mode
   TimeSinceLast
   Trend
 }
@@ -59,17 +72,6 @@ pub fn DfsResult::frame(Self) -> @col.DataFrame
 pub fn DfsResult::lineages(Self) -> Array[FeatureLineage]
 pub impl @spec.AotCompilable for DfsResult
 
-pub struct EntitySet {
-  graph : @moongraph.Graph[String, (String, String)]
-  ids : Map[String, Int32]
-  frames : Map[String, @col.DataFrame]
-  index_cols : Map[String, String]
-}
-pub fn EntitySet::add_entity(Self, name~ : String, index_col~ : String, df~ : @col.DataFrame) -> Unit raise @spec.Refused
-pub fn EntitySet::add_relationship(Self, parent~ : String, parent_col~ : String, child~ : String, child_col~ : String) -> Unit raise @spec.Refused
-pub fn EntitySet::dfs(Self, target_entity~ : String, agg_primitives? : Array[AggKind], trans_primitives? : Array[TransKind], max_depth? : Int32) -> @col.DataFrame raise @spec.Refused
-pub fn EntitySet::new() -> Self
-
 #derive(Eq, @debug.Debug)
 pub(all) struct FeatureLineage {
   name : String
@@ -81,23 +83,14 @@ pub(all) struct FeatureLineage {
 }
 pub fn FeatureLineage::new(String, Int32, String, String, String, parents? : Array[String]) -> Self
 
-pub struct PolynomialFeatures {
-  degree : Int32
-  interaction_only : Bool
-  include_bias : Bool
-  n_input_features : Int32
-  fitted : Bool
-}
-pub fn PolynomialFeatures::new(degree? : Int32, interaction_only? : Bool, include_bias? : Bool) -> Self raise @spec.Refused
-pub impl @spec.Transformer for PolynomialFeatures
-
 pub struct SymbolicFeatureBuilder {
   ops : Array[SymbolicOp]
+  units : Array[UnitDim]
   n_input : Int32
   fitted : Bool
 }
 pub fn SymbolicFeatureBuilder::feature_names_out(Self, Array[String]) -> Array[String]
-pub fn SymbolicFeatureBuilder::new(ops? : Array[SymbolicOp]) -> Self
+pub fn SymbolicFeatureBuilder::new(ops? : Array[SymbolicOp], units? : Array[UnitDim]) -> Self
 pub impl @spec.AotCompilable for SymbolicFeatureBuilder
 pub impl @spec.Transformer for SymbolicFeatureBuilder
 
@@ -117,6 +110,19 @@ pub(all) enum TransKind {
   Diff
   Log1p
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnitDim {
+  mass : Int32
+  length : Int32
+  time : Int32
+  current : Int32
+  temp : Int32
+}
+pub fn UnitDim::check_add(Self, Self) -> Self raise @spec.Refused
+pub fn UnitDim::dimensionless() -> Self
+pub fn UnitDim::div(Self, Self) -> Self
+pub fn UnitDim::mul(Self, Self) -> Self
 
 // Type aliases
 
