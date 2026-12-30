@@ -1,5 +1,5 @@
 ///|
-/// Three-layer configurable feature-engineering knobs backed by `@moonknob`.
+/// Three-layer configurable tabular pipeline knobs backed by `@moonknob`.
 #derive(Eq, @debug.Debug)
 pub(all) struct FeatConfig {
   smoothing : Double
