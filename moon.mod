@@ -1,6 +1,6 @@
 name = "moonbitstack/moonft"
 
-version = "0.4.1"
+version = "0.5.0"
 
 readme = "README.md"
 
@@ -29,15 +29,15 @@ keywords = [
 description = "Relational, risk scorecard (OptBin/PDO), temporal spectral, and supervised tabular feature engineering: MICE, OOF/Ordered/WOE encoding, DFS with cutoff_time, tsfresh, mRMR, Boruta, NullImp, and pure AOT emit."
 
 import {
-  "moonbitstack/moondata@0.4.0",
-  "moonbitstack/moondate@0.6.0",
-  "moonbitstack/moongraph@0.5.0",
-  "moonbitstack/moonknob@0.5.0",
-  "moonbitstack/moonml@0.4.0",
-  "moonbitstack/moonopt@0.3.0",
+  "moonbitstack/moondata@0.5.0",
+  "moonbitstack/moondate@0.6.1",
+  "moonbitstack/moongraph@0.5.1",
+  "moonbitstack/moonknob@0.5.1",
+  "moonbitstack/moonml@0.6.0",
+  "moonbitstack/moonopt@0.4.0",
   "moonbitstack/moonrand@0.5.0",
-  "moonbitstack/moonstat@0.3.0",
-  "moonbitstack/moonvec@0.3.0",
+  "moonbitstack/moonstat@0.4.0",
+  "moonbitstack/moonvec@0.4.0",
 }
 
 source = "src"
